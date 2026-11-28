@@ -1,0 +1,75 @@
+<div align="center">
+
+# CarbonLift
+
+**Pure strength tracking. Zero clutter. 100% offline & ad-free.**
+
+[![Downloads](https://img.shields.io/github/downloads/Evilcmd/CarbonLift/total?style=for-the-badge&color=1A82FF&label=Downloads)](https://github.com/Evilcmd/CarbonLift/releases)
+[![Latest Release](https://img.shields.io/github/v/release/Evilcmd/CarbonLift?style=for-the-badge&color=1E2634&label=Release)](https://github.com/Evilcmd/CarbonLift/releases/latest)
+[![Android](https://img.shields.io/badge/Android-8.0%2B-34C759?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Evilcmd/CarbonLift/releases/latest)
+[![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)](#tech-stack)
+
+An open-source Android workout & strength tracker inspired by clean gym-logging workflows — built with zero accounts, zero subscriptions, zero ads, and full local data ownership.
+
+[Download Latest APK](https://github.com/Evilcmd/CarbonLift/releases/latest) · [Report an Issue](https://github.com/Evilcmd/CarbonLift/issues)
+
+</div>
+
+---
+
+## Download & Install
+
+1. Go to the **[Latest Release](https://github.com/Evilcmd/CarbonLift/releases/latest)** page.
+2. Download the `.apk` file under **Assets**.
+3. Open it on your Android device (Android 8.0+) and allow installation from your browser/file manager if prompted.
+
+> **Tip:** Want automatic update notifications? Add `https://github.com/Evilcmd/CarbonLift` to **[Obtainium](https://obtainium.imranr.dev/)**.
+
+---
+
+## Features
+
+- **1,324-Exercise Library + Custom Exercises**
+  - Includes 1,322 anatomical demonstration GIFs plus vector muscle highlight badges, searchable by name, equipment, and target/secondary muscles.
+  - Create and edit custom exercises with your own photos/GIFs — historical workout logs stay intact even if you rename or delete a custom exercise.
+- **8 Tracking Modes**
+  - `Weight & Reps`, `Bodyweight Reps`, `Weighted Bodyweight`, `Assisted Bodyweight`, `Duration`, `Duration & Weight`, `Distance & Duration`, and `Weight & Distance`.
+- **Fast Live Workout Logging**
+  - Warm-up & working sets, previous performance lookup (any workout or same routine), inline/modal rest timer with custom sound & volume controls, optional RPE tracking, and built-in barbell plate calculator.
+  - **Live PR Detection:** Real-time personal record badges for Heaviest Weight, Estimated 1RM, Best Set Volume, Best Reps, and type-specific equivalents.
+- **Unlimited Routines & Folders**
+  - Organize workouts into custom folders with no artificial caps or paywalls.
+- **Deep Analytics & History**
+  - Muscle distribution radar chart, anatomical front/back muscle intensity diagram, set counts per muscle, 1RM & volume progression charts, workout calendar, and body measurements tracking.
+- **100% Offline & Portable**
+  - Everything lives locally on your device. Export and import full JSON backups anytime, and choose your preferred Weight (`kg`/`lbs`), Distance (`km`/`mi`), and Measurement (`cm`/`in`) units.
+
+---
+
+## Tech Stack
+
+- **Language:** Kotlin
+- **UI:** Jetpack Compose + Material 3 (Dark & Light themes)
+- **Persistence:** Room (SQLite) + Jetpack DataStore
+- **Media:** Coil (GIF & image loading)
+- **Serialization:** Kotlinx Serialization (JSON backup/restore)
+
+---
+
+## Build from Source
+
+Requires Android Studio / JDK 17+ and Android SDK (compileSdk 36, minSdk 26).
+
+```bash
+git clone https://github.com/Evilcmd/CarbonLift.git
+cd CarbonLift
+./gradlew testDebugUnitTest assembleDebug
+```
+
+The debug APK will be generated at `app/build/outputs/apk/debug/app-debug.apk`.
+
+---
+
+## Third-Party Notices
+
+See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for exercise dataset and demonstration GIF attributions.

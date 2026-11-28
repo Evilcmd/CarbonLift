@@ -16,4 +16,11 @@ local.properties
 *.aab
 *.jks
 *.keystore
+*.p12
+*.pfx
+*.pepk
+key.properties
+keystore.properties
+app/release/
+release/
 captures/
