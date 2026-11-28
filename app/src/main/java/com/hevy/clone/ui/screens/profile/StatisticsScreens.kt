@@ -1,0 +1,735 @@
+package com.hevy.clone.ui.screens.profile
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.outlined.ShowChart
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.outlined.AccessibilityNew
+import androidx.compose.material.icons.outlined.Hexagon
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.hevy.clone.data.model.MuscleGroup
+import com.hevy.clone.data.model.RadarCategory
+import com.hevy.clone.data.model.UnitFormatter
+import com.hevy.clone.data.model.UserPreferences
+import com.hevy.clone.data.model.WorkoutWithExercises
+import com.hevy.clone.ui.components.MuscleBodyPair
+import com.hevy.clone.ui.components.MuscleRadarChart
+import com.hevy.clone.ui.theme.LocalHevyColors
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
+import java.time.temporal.TemporalAdjusters
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+/**
+ * Statistics Hub (Page 21):
+ * - Last 7 days body graph + day pills
+ * - Advanced statistics: Set count per muscle group, Muscle distribution (Chart), Muscle distribution (Body)
+ * (Omits Main exercises, Leaderboard Exercises, Monthly Report, and PRO gate).
+ */
+@Composable
+fun StatisticsScreen(
+    workouts: List<WorkoutWithExercises>,
+    onBack: () -> Unit,
+    onOpenSetCountPerMuscle: () -> Unit,
+    onOpenMuscleRadar: () -> Unit,
+    onOpenBodyDistribution: () -> Unit
+) {
+    val colors = LocalHevyColors.current
+    val zone = ZoneId.systemDefault()
+    val today = LocalDate.now(zone)
+    val last7Days = remember(today) { (6 downTo 0).map { today.minusDays(it.toLong()) } }
+
+    val workoutDates = remember(workouts) {
+        workouts.map { Instant.ofEpochMilli(it.startedAtMillis).atZone(zone).toLocalDate() }.toSet()
+    }
+
+    val last7BodyMap = remember(workouts, today) {
+        val cutoff = today.minusDays(6)
+        val filtered = workouts.filter {
+            val d = Instant.ofEpochMilli(it.startedAtMillis).atZone(zone).toLocalDate()
+            !d.isBefore(cutoff) && !d.isAfter(today)
+        }
+        computeMuscleIntensities(filtered)
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.background)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = colors.textPrimary)
+            }
+            Text("Statistics", color = colors.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+        }
+        HorizontalDivider(color = colors.divider, thickness = 0.5.dp)
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp)
+        ) {
+            item {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Text("Last 7 days body graph", color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    Spacer(Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        last7Days.forEach { d ->
+                            val workedOut = d in workoutDates
+                            val isToday = d == today
+                            Column(
+                                modifier = Modifier
+                                    .width(42.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(colors.surfaceElevated)
+                                    .padding(vertical = 8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    text = d.dayOfWeek.getDisplayName(TextStyle.NARROW, Locale.US),
+                                    color = colors.textSecondary,
+                                    fontSize = 11.sp
+                                )
+                                Spacer(Modifier.height(6.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .size(26.dp)
+                                        .clip(CircleShape)
+                                        .background(if (workedOut) colors.primaryBlue else Color.Transparent),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = d.dayOfMonth.toString(),
+                                        color = if (workedOut) Color.White else colors.textSecondary,
+                                        fontSize = 13.sp,
+                                        fontWeight = if (workedOut) FontWeight.Bold else FontWeight.Normal
+                                    )
+                                }
+                                if (isToday) {
+                                    Spacer(Modifier.height(3.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .size(4.dp)
+                                            .clip(CircleShape)
+                                            .background(colors.primaryBlue)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(22.dp))
+                    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        MuscleBodyPair(muscleIntensities = last7BodyMap, height = 165.dp)
+                    }
+                }
+            }
+
+            item {
+                Text("Advanced statistics", color = colors.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            }
+
+            item {
+                StatNavRow(
+                    icon = Icons.AutoMirrored.Outlined.ShowChart,
+                    title = "Set count per muscle group",
+                    subtitle = "Number of sets logged for each muscle group.",
+                    onClick = onOpenSetCountPerMuscle
+                )
+            }
+            item {
+                StatNavRow(
+                    icon = Icons.Outlined.Hexagon,
+                    title = "Muscle distribution (Chart)",
+                    subtitle = "Compare your current and previous muscle distributions.",
+                    onClick = onOpenMuscleRadar
+                )
+            }
+            item {
+                StatNavRow(
+                    icon = Icons.Outlined.AccessibilityNew,
+                    title = "Muscle distribution (Body)",
+                    subtitle = "Weekly heat map of muscles worked.",
+                    onClick = onOpenBodyDistribution
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatNavRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit
+) {
+    val colors = LocalHevyColors.current
+    Column(modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(icon, null, tint = colors.textSecondary, modifier = Modifier.size(26.dp))
+            Spacer(Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                Spacer(Modifier.height(2.dp))
+                Text(subtitle, color = colors.textSecondary, fontSize = 13.sp)
+            }
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = colors.textSecondary)
+        }
+        Spacer(Modifier.height(6.dp))
+        HorizontalDivider(color = colors.divider, thickness = 0.5.dp)
+    }
+}
+
+/**
+ * Set count per muscle group (unlocked Pro feature)
+ */
+@Composable
+fun SetCountPerMuscleScreen(
+    workouts: List<WorkoutWithExercises>,
+    onBack: () -> Unit
+) {
+    val colors = LocalHevyColors.current
+    val ranges = listOf("Last 7 days" to 7L, "Last 30 days" to 30L, "Last 3 months" to 90L, "Last year" to 365L, "All time" to 36500L)
+    var selectedRange by remember { mutableStateOf(ranges[1]) }
+    var showDropdown by remember { mutableStateOf(false) }
+
+    val cutoffMillis = System.currentTimeMillis() - selectedRange.second * 86_400_000L
+    val filtered = remember(workouts, cutoffMillis) {
+        workouts.filter { it.startedAtMillis >= cutoffMillis }
+    }
+    val counts = remember(filtered) { computeSetCountPerMuscle(filtered) }
+    val totalSets = counts.values.sum()
+    val maxSets = (counts.values.maxOrNull() ?: 1).coerceAtLeast(1)
+
+    Column(modifier = Modifier.fillMaxSize().background(colors.background)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = colors.textPrimary)
+            }
+            Text("Set count per muscle", color = colors.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+        }
+        HorizontalDivider(color = colors.divider, thickness = 0.5.dp)
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item {
+                Box {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(colors.surfaceElevated)
+                            .clickable { showDropdown = true }
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(selectedRange.first, color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                        Icon(Icons.Default.ArrowDropDown, null, tint = colors.textPrimary)
+                    }
+                    DropdownMenu(
+                        expanded = showDropdown,
+                        onDismissRequest = { showDropdown = false },
+                        containerColor = colors.sheetSurface
+                    ) {
+                        ranges.forEach { r ->
+                            DropdownMenuItem(
+                                text = { Text(r.first, color = colors.textPrimary) },
+                                onClick = { selectedRange = r; showDropdown = false }
+                            )
+                        }
+                    }
+                }
+            }
+
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("Total Sets Logged", color = colors.textSecondary, fontSize = 14.sp)
+                    Text(totalSets.toString(), color = colors.primaryBlue, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                }
+                HorizontalDivider(color = colors.divider)
+            }
+
+            items(MuscleGroup.entries.toList()) { muscle ->
+                val count = counts[muscle] ?: 0
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(muscle.displayName, color = colors.textPrimary, fontSize = 14.sp)
+                        Text("$count sets", color = if (count > 0) colors.primaryBlue else colors.textTertiary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(8.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(colors.surfaceElevated)
+                    ) {
+                        if (count > 0) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth((count / maxSets.toFloat()).coerceIn(0.03f, 1f))
+                                    .height(8.dp)
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(colors.primaryBlue)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Muscle distribution (Body) matching Page 22.
+ */
+@Composable
+fun BodyDistributionScreen(
+    workouts: List<WorkoutWithExercises>,
+    preferences: UserPreferences,
+    onBack: () -> Unit
+) {
+    val colors = LocalHevyColors.current
+    val zone = ZoneId.systemDefault()
+    val today = LocalDate.now(zone)
+    var weekOffset by remember { mutableIntStateOf(0) }
+
+    val weekStart = remember(today, weekOffset, preferences.firstDayOfWeek) {
+        today.with(TemporalAdjusters.previousOrSame(preferences.firstDayOfWeek)).plusWeeks(weekOffset.toLong())
+    }
+    val weekEnd = weekStart.plusDays(6)
+    val days = remember(weekStart) { (0..6).map { weekStart.plusDays(it.toLong()) } }
+
+    val weekWorkouts = remember(workouts, weekStart) {
+        workouts.filter { w ->
+            val d = Instant.ofEpochMilli(w.startedAtMillis).atZone(zone).toLocalDate()
+            !d.isBefore(weekStart) && !d.isAfter(weekEnd)
+        }
+    }
+    val workoutDates = remember(weekWorkouts) {
+        weekWorkouts.map { Instant.ofEpochMilli(it.startedAtMillis).atZone(zone).toLocalDate() }.toSet()
+    }
+    val muscleCounts = remember(weekWorkouts) { computeSetCountPerMuscle(weekWorkouts) }
+    val bodyMap = remember(weekWorkouts) { computeMuscleIntensities(weekWorkouts) }
+    val totalSets = muscleCounts.values.sum()
+
+    val headerLabel = remember(weekStart, weekEnd) {
+        val mFmt = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.US)
+        if (weekStart.month == weekEnd.month) {
+            "${weekStart.dayOfMonth}-${weekEnd.dayOfMonth} ${weekEnd.format(mFmt)}"
+        } else {
+            val sFmt = DateTimeFormatter.ofPattern("d MMM", Locale.US)
+            val eFmt = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.US)
+            "${weekStart.format(sFmt)} - ${weekEnd.format(eFmt)}"
+        }
+    }
+
+    Column(modifier = Modifier.fillMaxSize().background(colors.background)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = colors.textPrimary)
+            }
+            Text("Body distribution", color = colors.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+        }
+        HorizontalDivider(color = colors.divider, thickness = 0.5.dp)
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(16.dp)
+        ) {
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = { weekOffset-- }) {
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, null, tint = colors.primaryBlue)
+                    }
+                    Text(headerLabel, color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    IconButton(onClick = { if (weekOffset < 0) weekOffset++ }) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            null,
+                            tint = if (weekOffset < 0) colors.primaryBlue else colors.textTertiary
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    days.forEach { d ->
+                        val worked = d in workoutDates
+                        Column(
+                            modifier = Modifier
+                                .width(42.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(colors.surfaceElevated)
+                                .padding(vertical = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(d.dayOfWeek.getDisplayName(TextStyle.NARROW, Locale.US), color = colors.textSecondary, fontSize = 11.sp)
+                            Spacer(Modifier.height(6.dp))
+                            Box(
+                                modifier = Modifier
+                                    .size(24.dp)
+                                    .clip(CircleShape)
+                                    .background(if (worked) colors.primaryBlue else Color.Transparent),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    d.dayOfMonth.toString(),
+                                    color = if (worked) Color.White else colors.textSecondary,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (worked) FontWeight.Bold else FontWeight.Normal
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(20.dp))
+                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    MuscleBodyPair(muscleIntensities = bodyMap, height = 165.dp)
+                }
+                Spacer(Modifier.height(18.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("Muscle", color = colors.textSecondary, fontSize = 13.sp)
+                    Text("Sets", color = colors.textSecondary, fontSize = 13.sp)
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("Total", color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text(totalSets.toString(), color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                }
+                HorizontalDivider(color = colors.divider, thickness = 0.5.dp)
+            }
+
+            items(MuscleGroup.entries.sortedBy { it.displayName }) { m ->
+                val count = muscleCounts[m] ?: 0
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(m.displayName, color = colors.textPrimary, fontSize = 15.sp)
+                    Text(count.toString(), color = if (count > 0) colors.primaryBlue else colors.textPrimary, fontSize = 15.sp)
+                }
+                HorizontalDivider(color = colors.divider, thickness = 0.5.dp)
+            }
+        }
+    }
+}
+
+/**
+ * Muscle distribution (Chart) matching Page 23.
+ */
+@Composable
+fun MuscleRadarScreen(
+    workouts: List<WorkoutWithExercises>,
+    preferences: UserPreferences,
+    onBack: () -> Unit
+) {
+    val colors = LocalHevyColors.current
+    val ranges = listOf("Last 7 days" to 7L, "Last 30 days" to 30L, "Last 3 months" to 90L, "Last year" to 365L)
+    var selectedRange by remember { mutableStateOf(ranges[1]) }
+    var showDropdown by remember { mutableStateOf(false) }
+
+    val now = System.currentTimeMillis()
+    val spanMs = selectedRange.second * 86_400_000L
+    val currentWorkouts = remember(workouts, now, spanMs) {
+        workouts.filter { it.startedAtMillis >= now - spanMs }
+    }
+    val previousWorkouts = remember(workouts, now, spanMs) {
+        workouts.filter { it.startedAtMillis >= now - 2 * spanMs && it.startedAtMillis < now - spanMs }
+    }
+
+    val currentRadar = remember(currentWorkouts) { computeRadarMap(currentWorkouts) }
+    val previousRadar = remember(previousWorkouts) { computeRadarMap(previousWorkouts) }
+
+    val curCount = currentWorkouts.size
+    val prevCount = previousWorkouts.size
+    val curDur = currentWorkouts.sumOf { it.durationSeconds }
+    val prevDur = previousWorkouts.sumOf { it.durationSeconds }
+    val curVol = currentWorkouts.sumOf { it.totalVolumeKg }
+    val prevVol = previousWorkouts.sumOf { it.totalVolumeKg }
+    val curSets = currentWorkouts.sumOf { it.totalCompletedSets }
+    val prevSets = previousWorkouts.sumOf { it.totalCompletedSets }
+
+    Column(modifier = Modifier.fillMaxSize().background(colors.background)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = colors.textPrimary)
+            }
+            Text("Muscle distribution", color = colors.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+        }
+        HorizontalDivider(color = colors.divider, thickness = 0.5.dp)
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            item {
+                Box {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(colors.surfaceElevated)
+                            .clickable { showDropdown = true }
+                            .padding(vertical = 12.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(selectedRange.first, color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                        Icon(Icons.Default.ArrowDropDown, null, tint = colors.textPrimary)
+                    }
+                    DropdownMenu(
+                        expanded = showDropdown,
+                        onDismissRequest = { showDropdown = false },
+                        containerColor = colors.sheetSurface
+                    ) {
+                        ranges.forEach { r ->
+                            DropdownMenuItem(
+                                text = { Text(r.first, color = colors.textPrimary) },
+                                onClick = { selectedRange = r; showDropdown = false }
+                            )
+                        }
+                    }
+                }
+            }
+
+            item {
+                MuscleRadarChart(currentValues = currentRadar, previousValues = previousRadar)
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(colors.primaryBlue))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Current", color = colors.textSecondary, fontSize = 13.sp)
+                    Spacer(Modifier.width(18.dp))
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(Color(0xFF71757E)))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Previous", color = colors.textSecondary, fontSize = 13.sp)
+                }
+            }
+
+            // 2x2 Summary Cards (Page 23)
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        RadarSummaryCard(
+                            label = "Workouts",
+                            value = curCount.toString(),
+                            delta = curCount - prevCount,
+                            deltaFormatted = abs(curCount - prevCount).toString(),
+                            modifier = Modifier.weight(1f)
+                        )
+                        RadarSummaryCard(
+                            label = "Duration",
+                            value = UnitFormatter.formatDurationCompact(curDur),
+                            delta = curDur - prevDur,
+                            deltaFormatted = UnitFormatter.formatDurationCompact(abs(curDur - prevDur)),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        val volDiff = UnitFormatter.kgToDisplay(curVol - prevVol, preferences.weightUnit)
+                        RadarSummaryCard(
+                            label = "Volume",
+                            value = UnitFormatter.formatVolume(curVol, preferences.weightUnit),
+                            delta = volDiff.roundToInt(),
+                            deltaFormatted = "${abs(volDiff.roundToInt())} ${preferences.weightUnit.label}",
+                            modifier = Modifier.weight(1f)
+                        )
+                        RadarSummaryCard(
+                            label = "Sets",
+                            value = curSets.toString(),
+                            delta = curSets - prevSets,
+                            deltaFormatted = abs(curSets - prevSets).toString(),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RadarSummaryCard(
+    label: String,
+    value: String,
+    delta: Int,
+    deltaFormatted: String,
+    modifier: Modifier = Modifier
+) {
+    val colors = LocalHevyColors.current
+    val deltaColor = if (delta >= 0) colors.successGreen else colors.destructiveRed
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(colors.surface)
+            .padding(14.dp)
+    ) {
+        Text(label, color = colors.textSecondary, fontSize = 13.sp)
+        Spacer(Modifier.height(4.dp))
+        Text(value, color = colors.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(4.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = if (delta >= 0) Icons.Default.ArrowUpward else Icons.Default.ArrowDownward,
+                contentDescription = null,
+                tint = deltaColor,
+                modifier = Modifier.size(14.dp)
+            )
+            Spacer(Modifier.width(4.dp))
+            Text(deltaFormatted, color = deltaColor, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        }
+    }
+}
+
+private fun computeSetCountPerMuscle(workouts: List<WorkoutWithExercises>): Map<MuscleGroup, Int> {
+    val map = mutableMapOf<MuscleGroup, Int>()
+    for (w in workouts) {
+        for (ex in w.exercises) {
+            val done = ex.sets.count { it.isCompleted }
+            if (done > 0) {
+                map[ex.exercise.primaryMuscle] = (map[ex.exercise.primaryMuscle] ?: 0) + done
+            }
+        }
+    }
+    return map
+}
+
+private fun computeMuscleIntensities(workouts: List<WorkoutWithExercises>): Map<MuscleGroup, Float> {
+    val weights = mutableMapOf<MuscleGroup, Float>()
+    for (w in workouts) {
+        for (ex in w.exercises) {
+            val done = ex.sets.count { it.isCompleted }.toFloat()
+            if (done > 0f) {
+                weights[ex.exercise.primaryMuscle] = (weights[ex.exercise.primaryMuscle] ?: 0f) + done
+                for (sec in ex.exercise.secondaryMuscles) {
+                    weights[sec] = (weights[sec] ?: 0f) + done * 0.4f
+                }
+            }
+        }
+    }
+    val max = weights.values.maxOrNull() ?: return emptyMap()
+    if (max <= 0f) return emptyMap()
+    return weights.mapValues { (_, v) -> (v / max).coerceIn(0f, 1f) }
+}
+
+private fun computeRadarMap(workouts: List<WorkoutWithExercises>): Map<RadarCategory, Float> {
+    val map = mutableMapOf<RadarCategory, Float>()
+    for (w in workouts) {
+        for (ex in w.exercises) {
+            val done = ex.sets.count { it.isCompleted }.toFloat()
+            if (done > 0f) {
+                ex.exercise.primaryMuscle.radarCategory?.let { cat ->
+                    map[cat] = (map[cat] ?: 0f) + done
+                }
+                ex.exercise.secondaryMuscles.forEach { sec ->
+                    sec.radarCategory?.let { cat ->
+                        map[cat] = (map[cat] ?: 0f) + done * 0.5f
+                    }
+                }
+            }
+        }
+    }
+    return map
+}
