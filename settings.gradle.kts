@@ -19,5 +19,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "HevyClone"
+rootProject.name = "CarbonLift"
 include(":app")

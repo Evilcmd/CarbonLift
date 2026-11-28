@@ -1,0 +1,362 @@
+package com.carbonlift.app.ui.screens.workout
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.carbonlift.app.data.model.ExerciseType
+import com.carbonlift.app.data.model.RoutineExerciseItem
+import com.carbonlift.app.data.model.RoutineWithExercises
+import com.carbonlift.app.data.model.SetType
+import com.carbonlift.app.data.model.UnitFormatter
+import com.carbonlift.app.data.model.UserPreferences
+import com.carbonlift.app.ui.components.ExerciseAvatar
+import com.carbonlift.app.ui.components.CarbonLiftModalSheet
+import com.carbonlift.app.ui.components.SheetMenuCard
+import com.carbonlift.app.ui.components.SheetMenuItem
+import com.carbonlift.app.ui.theme.LocalCarbonLiftColors
+
+/**
+ * Read-only Routine Detail screen matching Page 8,
+ * omitting Share button, "Created by" line, and stats chart per user spec.
+ */
+@Composable
+fun RoutineDetailScreen(
+    routine: RoutineWithExercises?,
+    preferences: UserPreferences,
+    onBack: () -> Unit,
+    onStartRoutine: (RoutineWithExercises) -> Unit,
+    onEditRoutine: (RoutineWithExercises) -> Unit,
+    onDeleteRoutine: (Long) -> Unit,
+    onOpenExercise: (Long) -> Unit
+) {
+    val colors = LocalCarbonLiftColors.current
+    var showMenu by remember { mutableStateOf(false) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.background)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 6.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = colors.textPrimary)
+            }
+            Text(
+                text = "Routine",
+                color = colors.textPrimary,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f)
+            )
+            if (routine != null) {
+                IconButton(onClick = { showMenu = true }) {
+                    Icon(Icons.Default.MoreHoriz, contentDescription = "Options", tint = colors.textPrimary)
+                }
+            }
+        }
+        HorizontalDivider(color = colors.divider, thickness = 0.5.dp)
+
+        if (routine == null) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text("Routine not found", color = colors.textSecondary)
+            }
+            return@Column
+        }
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 32.dp)
+        ) {
+            item {
+                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                    Text(
+                        text = routine.name,
+                        color = colors.textPrimary,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    Button(
+                        onClick = { onStartRoutine(routine) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(44.dp),
+                        shape = RoundedCornerShape(8.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = colors.primaryBlue)
+                    ) {
+                        Text(
+                            text = "Start Routine",
+                            color = Color.White,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    Spacer(Modifier.height(18.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Exercises",
+                            color = colors.textSecondary,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = "Edit Routine",
+                            color = colors.primaryBlue,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.clickable { onEditRoutine(routine) }
+                        )
+                    }
+                }
+            }
+
+            items(routine.exercises, key = { "${it.id}_${it.sortOrder}" }) { item ->
+                ReadOnlyRoutineExerciseBlock(
+                    item = item,
+                    preferences = preferences,
+                    onOpenExercise = { onOpenExercise(item.exercise.id) }
+                )
+            }
+        }
+    }
+
+    if (showMenu && routine != null) {
+        CarbonLiftModalSheet(onDismiss = { showMenu = false }) {
+            SheetMenuCard {
+                SheetMenuItem(
+                    icon = Icons.Default.Edit,
+                    label = "Edit Routine",
+                    onClick = {
+                        showMenu = false
+                        onEditRoutine(routine)
+                    }
+                )
+                HorizontalDivider(color = colors.divider)
+                SheetMenuItem(
+                    icon = Icons.Default.Close,
+                    label = "Delete Routine",
+                    isDestructive = true,
+                    onClick = {
+                        showMenu = false
+                        showDeleteConfirm = true
+                    }
+                )
+            }
+        }
+    }
+
+    if (showDeleteConfirm && routine != null) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            containerColor = colors.sheetSurface,
+            title = { Text("Delete Routine?", color = colors.textPrimary) },
+            text = { Text("Delete \"${routine.name}\" permanently?", color = colors.textSecondary) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDeleteConfirm = false
+                    onDeleteRoutine(routine.id)
+                    onBack()
+                }) {
+                    Text("Delete", color = colors.destructiveRed, fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirm = false }) {
+                    Text("Cancel", color = colors.textSecondary)
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun ReadOnlyRoutineExerciseBlock(
+    item: RoutineExerciseItem,
+    preferences: UserPreferences,
+    onOpenExercise: () -> Unit
+) {
+    val colors = LocalCarbonLiftColors.current
+    val type = item.exercise.exerciseType
+    val hasRange = item.sets.any { it.repRangeEnd != null }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 18.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onOpenExercise)
+                .padding(horizontal = 16.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            ExerciseAvatar(exercise = item.exercise, size = 38.dp)
+            Spacer(Modifier.width(12.dp))
+            Text(
+                text = item.exercise.name,
+                color = colors.primaryBlue,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+
+        if (item.restTimerSeconds > 0) {
+            Row(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Outlined.Timer, null, tint = colors.textSecondary, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = "Rest Timer: ${UnitFormatter.formatDurationShort(item.restTimerSeconds)}",
+                    color = colors.textSecondary,
+                    fontSize = 13.sp
+                )
+            }
+        }
+
+        if (item.routineNote.isNotBlank()) {
+            Row(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 3.dp),
+                verticalAlignment = Alignment.Top
+            ) {
+                Icon(Icons.Outlined.Description, null, tint = colors.textSecondary, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = item.routineNote,
+                    color = colors.textSecondary,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp
+                )
+            }
+        }
+
+        Spacer(Modifier.height(6.dp))
+
+        // Column headers
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp)
+        ) {
+            Text("SET", color = colors.textTertiary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(56.dp))
+            if (type.hasWeight) {
+                val wLabel = "${type.weightPrefix}${preferences.weightUnit.label.uppercase()}"
+                Text(wLabel, color = colors.textTertiary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            }
+            if (type.hasReps) {
+                Text(
+                    text = if (hasRange) "REP RANGE" else "REPS",
+                    color = colors.textTertiary,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            if (type.hasDistance) {
+                Text(preferences.distanceUnit.shortLabel.uppercase(), color = colors.textTertiary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            }
+            if (type.hasDuration) {
+                Text("TIME", color = colors.textTertiary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            }
+        }
+
+        var normalIdx = 0
+        item.sets.forEachIndexed { idx, s ->
+            val badge = if (s.setType == SetType.WARMUP) "W" else {
+                normalIdx++
+                normalIdx.toString()
+            }
+            val bg = if (idx % 2 == 1) colors.stripeAlternate else colors.background
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(bg)
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = badge,
+                    color = if (s.setType == SetType.WARMUP) colors.warmupAmber else colors.textPrimary,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.width(56.dp)
+                )
+                if (type.hasWeight) {
+                    val wt = s.weightKg?.let {
+                        UnitFormatter.formatNumber(UnitFormatter.kgToDisplay(it, preferences.weightUnit))
+                    } ?: "-"
+                    Text(wt, color = colors.textPrimary, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                }
+                if (type.hasReps) {
+                    val repStr = when {
+                        s.reps != null && s.repRangeEnd != null -> "${s.reps}-${s.repRangeEnd}"
+                        s.reps != null -> s.reps.toString()
+                        else -> "-"
+                    }
+                    Text(repStr, color = colors.textPrimary, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                }
+                if (type.hasDistance) {
+                    val dist = s.distanceKm?.let {
+                        UnitFormatter.formatNumber(UnitFormatter.kmToDisplay(it, preferences.distanceUnit))
+                    } ?: "-"
+                    Text(dist, color = colors.textPrimary, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                }
+                if (type.hasDuration) {
+                    val dur = s.durationSeconds?.let { UnitFormatter.formatClockMmSs(it) } ?: "-"
+                    Text(dur, color = colors.textPrimary, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}

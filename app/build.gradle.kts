@@ -7,11 +7,11 @@ plugins {
 }
 
 android {
-    namespace = "com.hevy.clone"
+    namespace = "com.carbonlift.app"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.hevy.clone"
+        applicationId = "com.carbonlift.app"
         minSdk = 26
         targetSdk = 35
         versionCode = 1
