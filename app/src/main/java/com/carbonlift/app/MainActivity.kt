@@ -865,7 +865,7 @@ private fun CarbonLiftRoot(
                     ExportImportScreen(
                         onBack = { navController.popBackStack() },
                         onExportJson = { vm.exportBackupJson() },
-                        onImportJson = { vm.importBackupJson(it) }
+                        onImportData = { vm.importData(it) }
                     )
                 }
 

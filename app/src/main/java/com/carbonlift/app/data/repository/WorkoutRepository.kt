@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import java.util.Locale
 
 @Serializable
 data class BackupPayload(
@@ -279,69 +280,54 @@ class WorkoutRepository(private val db: CarbonLiftDatabase) {
     ): HistoricalPrMetrics {
         val workouts = workoutDao.getAllWorkoutsOnce()
             .filter { it.workout.id != excludeWorkoutId }
-        var maxWeight = 0.0
-        var max1Rm = 0.0
-        var maxSetVolume = 0.0
-        var maxReps = 0
-        var maxSessionReps = 0
-        var minAssist: Double? = null
-        var maxDuration = 0
-        var maxSessionDuration = 0
-        var maxDistance = 0.0
-        var maxSpeedKmh = 0.0
-        var maxWorkScore = 0.0
-
+        val state = MutablePrState()
         for (w in workouts) {
-            var workoutReps = 0
-            var workoutDuration = 0
-            for (ex in w.exercises) {
-                if (ex.exercise.id != exerciseId) continue
-                for (s in ex.sets) {
-                    if (!s.isCompleted || s.setType == SetType.WARMUP) continue
-                    val wt = s.weightKg ?: 0.0
-                    val reps = s.reps ?: 0
-                    val dur = s.durationSeconds ?: 0
-                    val dist = s.distanceKm ?: 0.0
-                    if (wt > maxWeight) maxWeight = wt
-                    val oneRm = UnitFormatter.calculateEpley1Rm(wt, reps)
-                    if (oneRm > max1Rm) max1Rm = oneRm
-                    val setVol = wt * reps
-                    if (setVol > maxSetVolume) maxSetVolume = setVol
-                    if (reps > maxReps) maxReps = reps
-                    workoutReps += reps
-                    if (reps > 0 && s.weightKg != null) {
-                        val cur = minAssist
-                        if (cur == null || s.weightKg < cur) minAssist = s.weightKg
-                    }
-                    if (dur > maxDuration) maxDuration = dur
-                    workoutDuration += dur
-                    if (dist > maxDistance) maxDistance = dist
-                    val speed = UnitFormatter.calculateSpeedKmh(dist, dur)
-                    if (speed > maxSpeedKmh) maxSpeedKmh = speed
-                    val work = when (ex.exercise.exerciseType) {
-                        ExerciseType.DURATION_AND_WEIGHT -> UnitFormatter.calculateDurationWeightWork(wt, dur)
-                        ExerciseType.WEIGHT_AND_DISTANCE -> UnitFormatter.calculateCarryWork(wt, dist)
-                        else -> 0.0
-                    }
-                    if (work > maxWorkScore) maxWorkScore = work
-                }
-            }
-            if (workoutReps > maxSessionReps) maxSessionReps = workoutReps
-            if (workoutDuration > maxSessionDuration) maxSessionDuration = workoutDuration
+            accumulateWorkoutIntoPrState(state, exerciseId, w)
         }
-        return HistoricalPrMetrics(
-            maxWeightKg = maxWeight,
-            max1RmKg = max1Rm,
-            maxSetVolumeKg = maxSetVolume,
-            maxReps = maxReps,
-            maxSessionReps = maxSessionReps,
-            minAssistanceKg = minAssist,
-            maxDurationSeconds = maxDuration,
-            maxSessionDurationSeconds = maxSessionDuration,
-            maxDistanceKm = maxDistance,
-            maxSpeedKmh = maxSpeedKmh,
-            maxWorkScore = maxWorkScore
-        )
+        return state.toSnapshot()
+    }
+
+    private fun accumulateWorkoutIntoPrState(
+        state: MutablePrState,
+        exerciseId: Long,
+        workout: WorkoutRelation
+    ) {
+        var workoutReps = 0
+        var workoutDuration = 0
+        for (ex in workout.exercises) {
+            if (ex.exercise.id != exerciseId) continue
+            for (s in ex.sets) {
+                if (!s.isCompleted || s.setType == SetType.WARMUP) continue
+                val wt = s.weightKg ?: 0.0
+                val reps = s.reps ?: 0
+                val dur = s.durationSeconds ?: 0
+                val dist = s.distanceKm ?: 0.0
+                if (wt > state.maxWeightKg) state.maxWeightKg = wt
+                val oneRm = UnitFormatter.calculateEpley1Rm(wt, reps)
+                if (oneRm > state.max1RmKg) state.max1RmKg = oneRm
+                val setVol = wt * reps
+                if (setVol > state.maxSetVolumeKg) state.maxSetVolumeKg = setVol
+                if (reps > state.maxReps) state.maxReps = reps
+                workoutReps += reps
+                if (reps > 0 && s.weightKg != null) {
+                    val cur = state.minAssistanceKg
+                    if (cur == null || s.weightKg < cur) state.minAssistanceKg = s.weightKg
+                }
+                if (dur > state.maxDurationSeconds) state.maxDurationSeconds = dur
+                workoutDuration += dur
+                if (dist > state.maxDistanceKm) state.maxDistanceKm = dist
+                val speed = UnitFormatter.calculateSpeedKmh(dist, dur)
+                if (speed > state.maxSpeedKmh) state.maxSpeedKmh = speed
+                val work = when (ex.exercise.exerciseType) {
+                    ExerciseType.DURATION_AND_WEIGHT -> UnitFormatter.calculateDurationWeightWork(wt, dur)
+                    ExerciseType.WEIGHT_AND_DISTANCE -> UnitFormatter.calculateCarryWork(wt, dist)
+                    else -> 0.0
+                }
+                if (work > state.maxWorkScore) state.maxWorkScore = work
+            }
+        }
+        if (workoutReps > state.maxSessionReps) state.maxSessionReps = workoutReps
+        if (workoutDuration > state.maxSessionDurationSeconds) state.maxSessionDurationSeconds = workoutDuration
     }
 
     suspend fun saveWorkout(workout: WorkoutWithExercises): Long {
@@ -526,6 +512,233 @@ class WorkoutRepository(private val db: CarbonLiftDatabase) {
                 saveMeasurement(m.copy(id = 0L))
             }
         }
+    }
+
+    suspend fun importData(rawText: String): String {
+        val cleaned = rawText.trimStart('\uFEFF').trim()
+        return when {
+            HevyCsvImporter.looksLikeCsv(cleaned) -> {
+                val summary = importHevyCsv(cleaned)
+                if (summary.workoutsImported == 0 && summary.workoutsSkippedDuplicates > 0) {
+                    "All ${summary.workoutsSkippedDuplicates} workouts from this Hevy CSV are already imported."
+                } else {
+                    buildString {
+                        append("Imported ${summary.workoutsImported} workouts (${summary.setsImported} sets)")
+                        if (summary.customExercisesCreated > 0) {
+                            append(", ${summary.customExercisesCreated} custom exercises added")
+                        }
+                        if (summary.workoutsSkippedDuplicates > 0) {
+                            append(", ${summary.workoutsSkippedDuplicates} duplicates skipped")
+                        }
+                        append(".")
+                    }
+                }
+            }
+            cleaned.startsWith("{") -> {
+                importBackupJson(cleaned)
+                "Backup imported successfully."
+            }
+            else -> throw IllegalArgumentException(
+                "Unsupported file format. Please select a CarbonLift backup (.json) or Hevy export (.csv)."
+            )
+        }
+    }
+
+    suspend fun importHevyCsv(rawCsv: String): CsvImportSummary {
+        val parsedWorkouts = HevyCsvImporter.parseHevyCsv(rawCsv)
+        if (parsedWorkouts.isEmpty()) {
+            throw IllegalArgumentException("No workouts found in the Hevy CSV file.")
+        }
+
+        // Gather all sets per exercise title across the entire CSV so type inference is global per exercise.
+        val canonicalTitleByLower = LinkedHashMap<String, String>()
+        val allSetsByExerciseLower = LinkedHashMap<String, MutableList<ParsedHevySet>>()
+        for (workout in parsedWorkouts) {
+            for (ex in workout.exercises) {
+                val lower = ex.title.trim().lowercase(Locale.US)
+                canonicalTitleByLower.putIfAbsent(lower, ex.title.trim())
+                allSetsByExerciseLower.getOrPut(lower) { mutableListOf() }.addAll(ex.sets)
+            }
+        }
+
+        var workoutsImported = 0
+        var workoutsSkipped = 0
+        var setsImported = 0
+        var customExercisesCreated = 0
+
+        db.withTransaction {
+            val allExistingExercises = exerciseDao.getAllOnce().filter { !it.isDeleted }
+            val byLowerName = HashMap<String, ExerciseEntity>(allExistingExercises.size * 2)
+            for (ex in allExistingExercises) {
+                byLowerName.putIfAbsent(ex.name.trim().lowercase(Locale.US), ex)
+            }
+
+            fun areTypesCompatible(
+                existingType: ExerciseType,
+                inferredType: ExerciseType,
+                rawTitle: String
+            ): Boolean {
+                if (existingType == inferredType) return true
+                return existingType == ExerciseType.WEIGHTED_BODYWEIGHT &&
+                    inferredType == ExerciseType.WEIGHT_AND_REPS &&
+                    rawTitle.contains("(weighted)", ignoreCase = true)
+            }
+
+            val resolvedExerciseByLower = HashMap<String, ExerciseEntity>()
+            for ((lower, originalTitle) in canonicalTitleByLower) {
+                val setsForExercise = allSetsByExerciseLower[lower].orEmpty()
+                val inferredSpec = HevyCsvImporter.inferCustomExerciseSpec(originalTitle, setsForExercise)
+
+                var matched: ExerciseEntity? = null
+                for (candidate in HevyCsvImporter.findCandidateSeedNames(originalTitle)) {
+                    val found = byLowerName[candidate.lowercase(Locale.US)]
+                    if (found != null && areTypesCompatible(found.exerciseType, inferredSpec.exerciseType, originalTitle)) {
+                        matched = found
+                        break
+                    }
+                }
+
+                if (matched == null) {
+                    val insertedEntity = ExerciseEntity(
+                        name = inferredSpec.name,
+                        equipment = inferredSpec.equipment,
+                        primaryMuscle = inferredSpec.primaryMuscle,
+                        secondaryMusclesJson = json.encodeToString(inferredSpec.secondaryMuscles.distinct()),
+                        exerciseType = inferredSpec.exerciseType,
+                        isCustom = true,
+                        imageUri = null,
+                        lastWorkoutNote = "",
+                        lastUsedAt = 0L
+                    )
+                    val newId = exerciseDao.insert(insertedEntity)
+                    matched = insertedEntity.copy(id = newId)
+                    byLowerName.putIfAbsent(lower, matched)
+                    customExercisesCreated++
+                }
+                resolvedExerciseByLower[lower] = matched
+            }
+
+            val existingWorkouts = workoutDao.getAllWorkoutsOnce()
+            val existingSignatures = existingWorkouts.map {
+                Triple(it.workout.name.trim(), it.workout.startedAtMillis, it.workout.endedAtMillis)
+            }.toHashSet()
+
+            val prStateCache = HashMap<Long, MutablePrState>()
+            fun prStateFor(exerciseId: Long): MutablePrState =
+                prStateCache.getOrPut(exerciseId) {
+                    val state = MutablePrState()
+                    for (w in existingWorkouts) {
+                        accumulateWorkoutIntoPrState(state, exerciseId, w)
+                    }
+                    state
+                }
+
+            val latestUsageByExerciseId = HashMap<Long, Pair<Long, String>>()
+            for (ex in resolvedExerciseByLower.values) {
+                latestUsageByExerciseId[ex.id] = ex.lastUsedAt to ex.lastWorkoutNote
+            }
+
+            for (workout in parsedWorkouts) {
+                val cleanName = workout.title.trim().ifEmpty { "Workout" }
+                val sig = Triple(cleanName, workout.startedAtMillis, workout.endedAtMillis)
+                if (!existingSignatures.add(sig)) {
+                    workoutsSkipped++
+                    continue
+                }
+
+                val workoutId = workoutDao.insertWorkout(
+                    WorkoutEntity(
+                        id = 0L,
+                        name = cleanName,
+                        routineId = null,
+                        startedAtMillis = workout.startedAtMillis,
+                        endedAtMillis = workout.endedAtMillis,
+                        durationSeconds = workout.durationSeconds,
+                        description = workout.description.trim(),
+                        mediaUrisJson = "[]"
+                    )
+                )
+
+                workout.exercises.forEachIndexed { idx, exItem ->
+                    val exercise = resolvedExerciseByLower[exItem.title.trim().lowercase(Locale.US)]
+                        ?: return@forEachIndexed
+                    val state = prStateFor(exercise.id)
+                    state.currentSessionReps = 0
+                    state.sessionRepsAwarded = false
+                    state.currentSessionDurationSeconds = 0
+                    state.sessionDurationAwarded = false
+
+                    val wxId = workoutDao.insertWorkoutExercise(
+                        WorkoutExerciseEntity(
+                            workoutId = workoutId,
+                            exerciseId = exercise.id,
+                            sortOrder = idx,
+                            restTimerSeconds = 0,
+                            routineNoteSnapshot = "",
+                            workoutNote = exItem.notes.trim()
+                        )
+                    )
+
+                    val setEntities = exItem.sets.mapIndexed { sIdx, s ->
+                        val domainSet = WorkoutSet(
+                            sortOrder = sIdx,
+                            setType = s.setType,
+                            weightKg = s.weightKg,
+                            reps = s.reps,
+                            durationSeconds = s.durationSeconds,
+                            distanceKm = s.distanceKm,
+                            rpe = s.rpe,
+                            isCompleted = true
+                        )
+                        val badges = evaluateAndAdvancePrs(
+                            type = exercise.exerciseType,
+                            set = domainSet,
+                            state = state
+                        )
+                        WorkoutSetEntity(
+                            workoutExerciseId = wxId,
+                            sortOrder = sIdx,
+                            setType = s.setType,
+                            weightKg = s.weightKg,
+                            reps = s.reps,
+                            durationSeconds = s.durationSeconds,
+                            distanceKm = s.distanceKm,
+                            rpe = s.rpe,
+                            isCompleted = true,
+                            prBadgesJson = json.encodeToString(badges)
+                        )
+                    }
+                    if (setEntities.isNotEmpty()) {
+                        workoutDao.insertWorkoutSets(setEntities)
+                        setsImported += setEntities.size
+                    }
+
+                    val currentUsage = latestUsageByExerciseId[exercise.id]
+                    if (currentUsage == null || workout.startedAtMillis >= currentUsage.first) {
+                        val updatedNote = exItem.notes.trim().ifEmpty { currentUsage?.second.orEmpty() }
+                        latestUsageByExerciseId[exercise.id] = workout.startedAtMillis to updatedNote
+                    }
+                }
+                workoutsImported++
+            }
+
+            for ((exerciseId, usage) in latestUsageByExerciseId) {
+                if (usage.first > 0L) {
+                    exerciseDao.updateUsageAndNote(
+                        exerciseId = exerciseId,
+                        timestamp = usage.first,
+                        note = usage.second
+                    )
+                }
+            }
+        }
+
+        return CsvImportSummary(
+            workoutsImported = workoutsImported,
+            workoutsSkippedDuplicates = workoutsSkipped,
+            setsImported = setsImported,
+            customExercisesCreated = customExercisesCreated
+        )
     }
 
     // --- Mappers ---

@@ -941,6 +941,7 @@ class CarbonLiftViewModel(application: Application) : AndroidViewModel(applicati
 
     suspend fun exportBackupJson(): String = repository.exportBackupJson()
     suspend fun importBackupJson(raw: String) = repository.importBackupJson(raw)
+    suspend fun importData(raw: String): String = repository.importData(raw)
 
     private fun recomputeExercisePrsInList(
         exercises: List<ActiveExerciseUiState>,

@@ -34,6 +34,7 @@ import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -67,7 +68,9 @@ import com.carbonlift.app.data.model.UserPreferences
 import com.carbonlift.app.data.model.WeightUnit
 import com.carbonlift.app.ui.components.RestTimerPickerSheet
 import com.carbonlift.app.ui.theme.LocalCarbonLiftColors
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.DayOfWeek
 import java.time.format.TextStyle
 import java.util.Locale
@@ -546,34 +549,43 @@ fun FirstWeekdayScreen(
 }
 
 /**
- * Export & Import Data matching Page 48 (real JSON backup & restore).
+ * Export & Import Data (supports CarbonLift JSON backups and Hevy CSV workout exports).
  */
 @Composable
 fun ExportImportScreen(
     onBack: () -> Unit,
     onExportJson: suspend () -> String,
-    onImportJson: suspend (String) -> Unit
+    onImportData: suspend (String) -> String
 ) {
     val colors = LocalCarbonLiftColors.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var statusMessage by remember { mutableStateOf<String?>(null) }
+    var isError by remember { mutableStateOf(false) }
+    var isBusy by remember { mutableStateOf(false) }
 
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
     ) { uri ->
         if (uri != null) {
             scope.launch {
+                isBusy = true
+                statusMessage = null
                 runCatching {
-                    val data = onExportJson()
-                    context.contentResolver.openOutputStream(uri)?.use { out ->
-                        out.write(data.toByteArray())
+                    withContext(Dispatchers.IO) {
+                        val data = onExportJson()
+                        context.contentResolver.openOutputStream(uri)?.use { out ->
+                            out.write(data.toByteArray())
+                        }
                     }
                 }.onSuccess {
+                    isError = false
                     statusMessage = "Backup exported successfully."
                 }.onFailure {
-                    statusMessage = "Export failed: ${it.localizedMessage}"
+                    isError = true
+                    statusMessage = "Export failed: ${it.localizedMessage ?: "Unknown error"}"
                 }
+                isBusy = false
             }
         }
     }
@@ -583,15 +595,22 @@ fun ExportImportScreen(
     ) { uri ->
         if (uri != null) {
             scope.launch {
+                isBusy = true
+                statusMessage = null
                 runCatching {
-                    val raw = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-                        ?: error("Empty file")
-                    onImportJson(raw)
-                }.onSuccess {
-                    statusMessage = "Backup imported successfully."
+                    withContext(Dispatchers.IO) {
+                        val raw = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                            ?: error("Empty file")
+                        onImportData(raw)
+                    }
+                }.onSuccess { message ->
+                    isError = false
+                    statusMessage = message
                 }.onFailure {
-                    statusMessage = "Import failed: ${it.localizedMessage}"
+                    isError = true
+                    statusMessage = "Import failed: ${it.localizedMessage ?: "Unsupported or invalid file"}"
                 }
+                isBusy = false
             }
         }
     }
@@ -601,19 +620,48 @@ fun ExportImportScreen(
         SettingsNavRow(
             icon = Icons.Outlined.UploadFile,
             title = "Export Data",
-            onClick = { exportLauncher.launch("carbonlift_backup_${System.currentTimeMillis()}.json") }
+            onClick = {
+                if (!isBusy) {
+                    exportLauncher.launch("carbonlift_backup_${System.currentTimeMillis()}.json")
+                }
+            }
         )
         SettingsNavRow(
             icon = Icons.Outlined.Download,
             title = "Import Data",
-            onClick = { importLauncher.launch(arrayOf("application/json", "*/*")) }
+            onClick = {
+                if (!isBusy) {
+                    importLauncher.launch(arrayOf("*/*"))
+                }
+            }
         )
+        Text(
+            text = "Import supports CarbonLift backups (.json) and Hevy workout exports (.csv).",
+            color = colors.textSecondary,
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+        )
+        if (isBusy) {
+            Row(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(18.dp),
+                    color = colors.primaryBlue,
+                    strokeWidth = 2.dp
+                )
+                Spacer(Modifier.width(10.dp))
+                Text("Processing...", color = colors.textSecondary, fontSize = 14.sp)
+            }
+        }
         statusMessage?.let { msg ->
             Text(
                 text = msg,
-                color = colors.primaryBlue,
+                color = if (isError) colors.destructiveRed else colors.primaryBlue,
                 fontSize = 14.sp,
-                modifier = Modifier.padding(16.dp)
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
             )
         }
     }
