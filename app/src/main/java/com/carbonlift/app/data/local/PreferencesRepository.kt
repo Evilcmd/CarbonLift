@@ -16,6 +16,7 @@ import com.carbonlift.app.data.model.SoundVolume
 import com.carbonlift.app.data.model.TimerSound
 import com.carbonlift.app.data.model.UserPreferences
 import com.carbonlift.app.data.model.WeightUnit
+import com.carbonlift.app.widget.CalendarWidgetUpdater
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.time.DayOfWeek
@@ -110,6 +111,7 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setFirstDayOfWeek(day: DayOfWeek) {
         context.dataStore.edit { it[Keys.FIRST_DAY_OF_WEEK] = day.name }
+        CalendarWidgetUpdater.refreshAll(context)
     }
 
     suspend fun setAppTheme(theme: AppTheme) {

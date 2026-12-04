@@ -98,8 +98,14 @@ import com.carbonlift.app.ui.screens.workout.RoutineEditorScreen
 import com.carbonlift.app.ui.screens.workout.WorkoutHubScreen
 import com.carbonlift.app.ui.theme.CarbonLiftTheme
 import com.carbonlift.app.ui.theme.LocalCarbonLiftColors
+import com.carbonlift.app.widget.CalendarWidgetUpdater
 
 class MainActivity : ComponentActivity() {
+    override fun onResume() {
+        super.onResume()
+        CalendarWidgetUpdater.refreshAll(this)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()

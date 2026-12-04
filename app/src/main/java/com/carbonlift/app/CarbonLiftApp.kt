@@ -11,6 +11,7 @@ import coil.decode.ImageDecoderDecoder
 import com.carbonlift.app.data.local.CarbonLiftDatabase
 import com.carbonlift.app.data.local.PreferencesRepository
 import com.carbonlift.app.data.repository.WorkoutRepository
+import com.carbonlift.app.widget.CalendarWidgetUpdater
 import java.io.File
 import java.util.UUID
 
@@ -26,7 +27,11 @@ class CarbonLiftApp : Application(), ImageLoaderFactory {
         super.onCreate()
         database = CarbonLiftDatabase.getInstance(this)
         preferencesRepository = PreferencesRepository(this)
-        workoutRepository = WorkoutRepository(database)
+        workoutRepository = WorkoutRepository(
+            db = database,
+            onWorkoutsChanged = { CalendarWidgetUpdater.refreshAll(this) }
+        )
+        CalendarWidgetUpdater.refreshAll(this)
     }
 
     override fun newImageLoader(): ImageLoader {

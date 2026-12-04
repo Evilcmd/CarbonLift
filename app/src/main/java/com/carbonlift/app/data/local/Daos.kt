@@ -176,6 +176,9 @@ interface WorkoutDao {
     @Query("SELECT * FROM workouts WHERE id = :id")
     suspend fun getWorkoutById(id: Long): WorkoutRelation?
 
+    @Query("SELECT startedAtMillis FROM workouts WHERE startedAtMillis >= :startMillis AND startedAtMillis < :endMillis")
+    suspend fun getWorkoutTimestampsInRange(startMillis: Long, endMillis: Long): List<Long>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertWorkout(workout: WorkoutEntity): Long
 

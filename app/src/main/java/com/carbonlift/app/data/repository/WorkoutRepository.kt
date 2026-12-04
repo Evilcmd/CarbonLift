@@ -54,7 +54,10 @@ data class PreviousExerciseLookup(
     val workoutNote: String
 )
 
-class WorkoutRepository(private val db: CarbonLiftDatabase) {
+class WorkoutRepository(
+    private val db: CarbonLiftDatabase,
+    private val onWorkoutsChanged: () -> Unit = {}
+) {
     private val json = Json { ignoreUnknownKeys = true }
     private val exerciseDao = db.exerciseDao()
     private val routineDao = db.routineDao()
@@ -397,11 +400,12 @@ class WorkoutRepository(private val db: CarbonLiftDatabase) {
                 )
             }
             workoutId
-        }
+        }.also { onWorkoutsChanged() }
     }
 
     suspend fun deleteWorkout(workoutId: Long) {
         workoutDao.deleteWorkout(workoutId)
+        onWorkoutsChanged()
     }
 
     // --- Measurements ---
@@ -512,6 +516,7 @@ class WorkoutRepository(private val db: CarbonLiftDatabase) {
                 saveMeasurement(m.copy(id = 0L))
             }
         }
+        onWorkoutsChanged()
     }
 
     suspend fun importData(rawText: String): String {
@@ -731,6 +736,10 @@ class WorkoutRepository(private val db: CarbonLiftDatabase) {
                     )
                 }
             }
+        }
+
+        if (workoutsImported > 0) {
+            onWorkoutsChanged()
         }
 
         return CsvImportSummary(

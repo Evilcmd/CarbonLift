@@ -1,3 +1,6 @@
 <resources>
     <string name="app_name">CarbonLift</string>
+    <string name="widget_calendar_dark_name">Calendar (Dark)</string>
+    <string name="widget_calendar_light_name">Calendar (Light)</string>
+    <string name="widget_calendar_description">Monthly workout calendar highlighting your trained days and today.</string>
 </resources>
