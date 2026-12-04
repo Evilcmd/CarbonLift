@@ -722,6 +722,39 @@ class CarbonLiftViewModel(application: Application) : AndroidViewModel(applicati
         updateActiveSet(exerciseLocalId, setLocalId) { it.copy(isTimerRunning = !it.isTimerRunning) }
     }
 
+    fun completeAllUnfinishedSets() {
+        val prefs = preferences.value
+        _activeWorkout.update { current ->
+            if (current == null) return@update null
+            var updatedExercises = current.exercises.map { ex ->
+                ex.copy(
+                    sets = ex.sets.map { s ->
+                        if (s.isCompleted) s else s.copy(isCompleted = true, isTimerRunning = false)
+                    }
+                )
+            }
+            for (exId in updatedExercises.map { it.exercise.id }.distinct()) {
+                updatedExercises = recomputeExercisePrsInList(updatedExercises, exId, prefs)
+            }
+            current.copy(exercises = updatedExercises)
+        }
+    }
+
+    fun removeAllUnfinishedSets() {
+        val prefs = preferences.value
+        _activeWorkout.update { current ->
+            if (current == null) return@update null
+            var updatedExercises = current.exercises.mapNotNull { ex ->
+                val completed = ex.sets.filter { it.isCompleted }
+                if (completed.isEmpty()) null else ex.copy(sets = completed)
+            }
+            for (exId in updatedExercises.map { it.exercise.id }.distinct()) {
+                updatedExercises = recomputeExercisePrsInList(updatedExercises, exId, prefs)
+            }
+            current.copy(exercises = updatedExercises)
+        }
+    }
+
     // --- Rest Timer & Stopwatch Controls ---
 
     fun startRestTimer(seconds: Int = _restTimerTargetSeconds.value) {
@@ -798,17 +831,22 @@ class CarbonLiftViewModel(application: Application) : AndroidViewModel(applicati
         val session = _activeWorkout.value ?: return
         val prefs = preferences.value
         viewModelScope.launch {
-            val workoutExercises = session.exercises.mapIndexed { idx, ex ->
-                WorkoutExerciseItem(
-                    exercise = ex.exercise,
-                    sortOrder = idx,
-                    restTimerSeconds = ex.restTimerSeconds,
-                    routineNoteSnapshot = ex.routineNote,
-                    workoutNote = ex.workoutNote,
-                    sets = ex.sets.mapIndexed { sIdx, s ->
-                        s.toWorkoutSet(sIdx, prefs.weightUnit, prefs.distanceUnit, s.isCompleted)
-                    }
-                )
+            val workoutExercises = session.exercises.mapIndexedNotNull { idx, ex ->
+                val completedSets = ex.sets.filter { it.isCompleted }
+                if (completedSets.isEmpty()) {
+                    null
+                } else {
+                    WorkoutExerciseItem(
+                        exercise = ex.exercise,
+                        sortOrder = idx,
+                        restTimerSeconds = ex.restTimerSeconds,
+                        routineNoteSnapshot = ex.routineNote,
+                        workoutNote = ex.workoutNote,
+                        sets = completedSets.mapIndexed { sIdx, s ->
+                            s.toWorkoutSet(sIdx, prefs.weightUnit, prefs.distanceUnit, true)
+                        }
+                    )
+                }
             }
             val duration = session.elapsedSeconds.coerceAtLeast(60)
             val workout = WorkoutWithExercises(

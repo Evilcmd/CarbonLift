@@ -103,6 +103,8 @@ fun ActiveWorkoutScreen(
     onCollapse: () -> Unit,
     onOpenClock: () -> Unit,
     onFinishClick: () -> Unit,
+    onCompleteAllSetsAndFinish: () -> Unit,
+    onDeleteUnfinishedSetsAndFinish: () -> Unit,
     onOpenWorkoutSettings: () -> Unit,
     onDiscardWorkout: () -> Unit,
     onAddExerciseClick: () -> Unit,
@@ -135,6 +137,7 @@ fun ActiveWorkoutScreen(
     }
 
     var showDiscardConfirm by remember { mutableStateOf(false) }
+    var showUnfinishedSetsDialog by remember { mutableStateOf(false) }
     var activeExerciseMenu by remember { mutableStateOf<ActiveExerciseUiState?>(null) }
     var activeSetTypeTarget by remember { mutableStateOf<Pair<String, ActiveSetUiState>?>(null) }
     var activePrSheet by remember { mutableStateOf<Pair<String, List<PrRecordDetail>>?>(null) }
@@ -143,6 +146,7 @@ fun ActiveWorkoutScreen(
     var plateCalcWeight by remember { mutableStateOf<Double?>(null) }
 
     val completedSetsCount = session.exercises.sumOf { ex -> ex.sets.count { it.isCompleted } }
+    val unfinishedSetsCount = session.exercises.sumOf { ex -> ex.sets.count { !it.isCompleted } }
     val liveVolumeKg = session.exercises.sumOf { ex ->
         ex.sets.filter { it.isCompleted }.sumOf { s ->
             val w = s.weightInput.toDoubleOrNull()?.let { UnitFormatter.displayToKg(it, preferences.weightUnit) } ?: 0.0
@@ -205,7 +209,13 @@ fun ActiveWorkoutScreen(
                 }
                 Spacer(Modifier.width(4.dp))
                 Button(
-                    onClick = onFinishClick,
+                    onClick = {
+                        if (unfinishedSetsCount > 0) {
+                            showUnfinishedSetsDialog = true
+                        } else {
+                            onFinishClick()
+                        }
+                    },
                     shape = RoundedCornerShape(8.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = colors.primaryBlue),
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
@@ -559,6 +569,76 @@ fun ActiveWorkoutScreen(
             targetWeight = targetWt,
             unit = preferences.weightUnit,
             onDismiss = { plateCalcWeight = null }
+        )
+    }
+
+    if (showUnfinishedSetsDialog) {
+        AlertDialog(
+            onDismissRequest = { showUnfinishedSetsDialog = false },
+            containerColor = colors.sheetSurface,
+            title = {
+                Text(
+                    "Unfinished Sets",
+                    color = colors.textPrimary,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "You have $unfinishedSetsCount unfinished ${if (unfinishedSetsCount == 1) "set" else "sets"}. Mark all sets as completed or delete unfinished sets before finishing.",
+                        color = colors.textSecondary,
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Button(
+                        onClick = {
+                            showUnfinishedSetsDialog = false
+                            onCompleteAllSetsAndFinish()
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(46.dp),
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = colors.primaryBlue)
+                    ) {
+                        Text(
+                            "Mark All Completed",
+                            color = Color.White,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    Button(
+                        onClick = {
+                            showUnfinishedSetsDialog = false
+                            onDeleteUnfinishedSetsAndFinish()
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(46.dp),
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = colors.surfaceElevated)
+                    ) {
+                        Text(
+                            "Delete Unfinished Sets",
+                            color = colors.destructiveRed,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    TextButton(
+                        onClick = { showUnfinishedSetsDialog = false },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            "Cancel",
+                            color = colors.textSecondary,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+            },
+            confirmButton = {}
         )
     }
 

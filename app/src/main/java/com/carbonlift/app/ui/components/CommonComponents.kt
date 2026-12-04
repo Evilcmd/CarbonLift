@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -46,6 +47,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -54,6 +56,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -66,9 +71,13 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -481,29 +490,101 @@ fun RestTimerPickerSheet(
     onDismiss: () -> Unit
 ) {
     val colors = LocalCarbonLiftColors.current
+    val focusManager = LocalFocusManager.current
     val presets = listOf(0, 15, 30, 45, 60, 90, 120, 150, 180, 240, 300)
     var customSeconds by remember(currentSeconds) { mutableIntStateOf(currentSeconds) }
+    var isEditingManual by remember { mutableStateOf(false) }
 
     CarbonLiftModalSheet(onDismiss = onDismiss, title = "Rest Timer") {
         Column(modifier = Modifier.padding(horizontal = 20.dp)) {
-            Text(
-                text = if (customSeconds <= 0) "OFF" else UnitFormatter.formatDurationShort(customSeconds),
-                color = colors.primaryBlue,
-                fontSize = 28.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.align(Alignment.CenterHorizontally)
-            )
-            Spacer(Modifier.height(12.dp))
+            if (isEditingManual) {
+                var editMinutes by remember(customSeconds) { mutableIntStateOf(customSeconds / 60) }
+                var editSeconds by remember(customSeconds) { mutableIntStateOf(customSeconds % 60) }
+                val minutesFocusRequester = remember { FocusRequester() }
+                LaunchedEffect(Unit) {
+                    minutesFocusRequester.requestFocus()
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    DurationNumberInput(
+                        label = "min",
+                        value = editMinutes,
+                        maxDigits = 3,
+                        maxValue = 999,
+                        onValueChange = { m ->
+                            editMinutes = m
+                            customSeconds = m * 60 + editSeconds
+                        },
+                        imeAction = ImeAction.Next,
+                        inputModifier = Modifier.focusRequester(minutesFocusRequester)
+                    )
+                    Text(
+                        ":",
+                        color = colors.textPrimary,
+                        fontSize = 28.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                    )
+                    DurationNumberInput(
+                        label = "sec",
+                        value = editSeconds,
+                        maxDigits = 2,
+                        maxValue = 59,
+                        onValueChange = { s ->
+                            editSeconds = s
+                            customSeconds = editMinutes * 60 + s
+                        },
+                        imeAction = ImeAction.Done,
+                        onDone = {
+                            focusManager.clearFocus()
+                            isEditingManual = false
+                        }
+                    )
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { isEditingManual = true }
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = if (customSeconds <= 0) "OFF" else UnitFormatter.formatDurationShort(customSeconds),
+                        color = colors.primaryBlue,
+                        fontSize = 28.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "Tap to type",
+                        color = colors.textTertiary,
+                        fontSize = 11.sp
+                    )
+                }
+            }
+            Spacer(Modifier.height(10.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton(onClick = { customSeconds = (customSeconds - 15).coerceAtLeast(0) }) {
+                TextButton(onClick = {
+                    focusManager.clearFocus()
+                    isEditingManual = false
+                    customSeconds = (customSeconds - 15).coerceAtLeast(0)
+                }) {
                     Text("-15s", color = colors.primaryBlue, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 }
                 Spacer(Modifier.width(24.dp))
-                TextButton(onClick = { customSeconds += 15 }) {
+                TextButton(onClick = {
+                    focusManager.clearFocus()
+                    isEditingManual = false
+                    customSeconds += 15
+                }) {
                     Text("+15s", color = colors.primaryBlue, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
@@ -516,7 +597,11 @@ fun RestTimerPickerSheet(
                     val selected = customSeconds == sec
                     FilterChip(
                         selected = selected,
-                        onClick = { customSeconds = sec },
+                        onClick = {
+                            focusManager.clearFocus()
+                            isEditingManual = false
+                            customSeconds = sec
+                        },
                         label = {
                             Text(if (sec == 0) "OFF" else UnitFormatter.formatDurationShort(sec))
                         },
@@ -532,7 +617,11 @@ fun RestTimerPickerSheet(
             }
             Spacer(Modifier.height(18.dp))
             Button(
-                onClick = { onSelectSeconds(customSeconds); onDismiss() },
+                onClick = {
+                    focusManager.clearFocus()
+                    onSelectSeconds(customSeconds)
+                    onDismiss()
+                },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp),
@@ -553,6 +642,7 @@ fun DurationPickerSheet(
     onDismiss: () -> Unit
 ) {
     val colors = LocalCarbonLiftColors.current
+    val focusManager = LocalFocusManager.current
     var minutes by remember(initialSeconds) { mutableIntStateOf(initialSeconds / 60) }
     var seconds by remember(initialSeconds) { mutableIntStateOf(initialSeconds % 60) }
 
@@ -570,24 +660,45 @@ fun DurationPickerSheet(
                 StepperColumn(
                     label = "min",
                     value = minutes,
-                    onDecrement = { if (minutes > 0) minutes-- },
-                    onIncrement = { minutes++ }
+                    maxDigits = 4,
+                    maxValue = 9999,
+                    onValueChange = { minutes = it },
+                    onDecrement = {
+                        focusManager.clearFocus()
+                        if (minutes > 0) minutes--
+                    },
+                    onIncrement = {
+                        focusManager.clearFocus()
+                        minutes++
+                    },
+                    imeAction = ImeAction.Next
                 )
                 Text(":", color = colors.textPrimary, fontSize = 28.sp, fontWeight = FontWeight.Bold)
                 StepperColumn(
                     label = "sec",
                     value = seconds,
+                    maxDigits = 2,
+                    maxValue = 99,
+                    onValueChange = { seconds = it },
                     onDecrement = {
+                        focusManager.clearFocus()
                         if (seconds > 0) seconds-- else if (minutes > 0) { minutes--; seconds = 59 }
                     },
                     onIncrement = {
+                        focusManager.clearFocus()
                         if (seconds < 59) seconds++ else { minutes++; seconds = 0 }
-                    }
+                    },
+                    imeAction = ImeAction.Done,
+                    onDone = { focusManager.clearFocus() }
                 )
             }
             Spacer(Modifier.height(18.dp))
             Button(
-                onClick = { onConfirm(minutes * 60 + seconds); onDismiss() },
+                onClick = {
+                    focusManager.clearFocus()
+                    onConfirm(minutes * 60 + seconds)
+                    onDismiss()
+                },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp),
@@ -604,24 +715,122 @@ fun DurationPickerSheet(
 private fun StepperColumn(
     label: String,
     value: Int,
+    maxDigits: Int,
+    maxValue: Int,
+    onValueChange: (Int) -> Unit,
     onDecrement: () -> Unit,
-    onIncrement: () -> Unit
+    onIncrement: () -> Unit,
+    imeAction: ImeAction = ImeAction.Done,
+    onDone: () -> Unit = {}
 ) {
     val colors = LocalCarbonLiftColors.current
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         IconButton(onClick = onIncrement) {
             Icon(Icons.Default.Add, contentDescription = "Increase", tint = colors.primaryBlue)
         }
-        Text(
-            text = String.format(Locale.US, "%02d", value),
-            color = colors.textPrimary,
-            fontSize = 30.sp,
-            fontWeight = FontWeight.Bold
+        DurationNumberInput(
+            label = label,
+            value = value,
+            maxDigits = maxDigits,
+            maxValue = maxValue,
+            onValueChange = onValueChange,
+            imeAction = imeAction,
+            onDone = onDone
         )
-        Text(label, color = colors.textSecondary, fontSize = 12.sp)
         IconButton(onClick = onDecrement) {
             Icon(Icons.Default.Remove, contentDescription = "Decrease", tint = colors.primaryBlue)
         }
+    }
+}
+
+@Composable
+private fun DurationNumberInput(
+    label: String,
+    value: Int,
+    maxDigits: Int,
+    maxValue: Int,
+    onValueChange: (Int) -> Unit,
+    imeAction: ImeAction = ImeAction.Done,
+    onDone: () -> Unit = {},
+    inputModifier: Modifier = Modifier
+) {
+    val colors = LocalCarbonLiftColors.current
+    val focusManager = LocalFocusManager.current
+    var isFocused by remember { mutableStateOf(false) }
+    var textValue by remember {
+        val initial = String.format(Locale.US, "%02d", value)
+        mutableStateOf(TextFieldValue(initial, TextRange(initial.length)))
+    }
+
+    LaunchedEffect(value, isFocused) {
+        if (!isFocused) {
+            val formatted = String.format(Locale.US, "%02d", value)
+            if (textValue.text != formatted) {
+                textValue = TextFieldValue(formatted, TextRange(formatted.length))
+            }
+        }
+    }
+
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            modifier = inputModifier
+                .width(76.dp)
+                .height(52.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(colors.surfaceElevated)
+                .border(
+                    width = if (isFocused) 1.5.dp else 1.dp,
+                    color = if (isFocused) colors.primaryBlue else colors.divider,
+                    shape = RoundedCornerShape(10.dp)
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            BasicTextField(
+                value = textValue,
+                onValueChange = { next ->
+                    val digits = next.text.filter { it.isDigit() }.take(maxDigits)
+                    val parsed = digits.toIntOrNull()?.coerceIn(0, maxValue) ?: 0
+                    val sanitizedText = if (digits.isEmpty()) "" else parsed.toString().take(maxDigits)
+                    val sel = next.selection.start.coerceIn(0, sanitizedText.length)
+                    textValue = TextFieldValue(sanitizedText, TextRange(sel))
+                    onValueChange(parsed)
+                },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Number,
+                    imeAction = imeAction
+                ),
+                keyboardActions = KeyboardActions(
+                    onDone = {
+                        focusManager.clearFocus()
+                        onDone()
+                    }
+                ),
+                textStyle = TextStyle(
+                    color = colors.textPrimary,
+                    fontSize = 28.sp,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center
+                ),
+                cursorBrush = SolidColor(colors.primaryBlue),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp)
+                    .onFocusChanged { focusState ->
+                        if (focusState.isFocused && !isFocused) {
+                            isFocused = true
+                            val raw = value.toString()
+                            textValue = TextFieldValue(raw, TextRange(0, raw.length))
+                        } else if (!focusState.isFocused && isFocused) {
+                            isFocused = false
+                            val parsed = textValue.text.toIntOrNull()?.coerceIn(0, maxValue) ?: 0
+                            onValueChange(parsed)
+                        }
+                    }
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(label, color = colors.textSecondary, fontSize = 12.sp)
     }
 }
 

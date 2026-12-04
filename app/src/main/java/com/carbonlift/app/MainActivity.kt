@@ -549,6 +549,14 @@ private fun CarbonLiftRoot(
                             onCollapse = { navController.popBackStack() },
                             onOpenClock = { showClockSheet = true },
                             onFinishClick = { navController.navigate("finish_workout") },
+                            onCompleteAllSetsAndFinish = {
+                                vm.completeAllUnfinishedSets()
+                                navController.navigate("finish_workout")
+                            },
+                            onDeleteUnfinishedSetsAndFinish = {
+                                vm.removeAllUnfinishedSets()
+                                navController.navigate("finish_workout")
+                            },
                             onOpenWorkoutSettings = { navController.navigate("settings_workouts") },
                             onDiscardWorkout = {
                                 vm.discardActiveWorkout()
