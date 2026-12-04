@@ -53,10 +53,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -116,6 +119,8 @@ fun MeasurementsScreen(
             .sortedBy { it.first.recordedAtMillis }
             .map { (_, v, lbl) -> LineChartPoint(lbl, v.toFloat()) }
     }
+    var selectedPointIndex by remember(chartPoints) { mutableStateOf<Int?>(null) }
+    val activePoint = selectedPointIndex?.let { chartPoints.getOrNull(it) } ?: chartPoints.lastOrNull()
     val latest = fieldEntries.firstOrNull()
 
     Column(modifier = Modifier.fillMaxSize().background(colors.background)) {
@@ -143,13 +148,30 @@ fun MeasurementsScreen(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    val displayValue = activePoint?.let {
+                        UnitFormatter.formatNumber(it.value.toDouble()) to it.label
+                    } ?: latest?.let {
+                        UnitFormatter.formatNumber(it.second) to it.third
+                    }
                     Text(
-                        text = if (latest != null) {
-                            "${UnitFormatter.formatNumber(latest.second)}$unitSuffix ${latest.third}"
-                        } else "No measurements yet",
-                        color = colors.textPrimary,
+                        text = if (displayValue != null) {
+                            buildAnnotatedString {
+                                withStyle(SpanStyle(color = colors.textPrimary, fontWeight = FontWeight.SemiBold)) {
+                                    append("${displayValue.first} $unitSuffix")
+                                }
+                                append(" ")
+                                withStyle(SpanStyle(color = colors.primaryBlue, fontWeight = FontWeight.Medium)) {
+                                    append(displayValue.second)
+                                }
+                            }
+                        } else {
+                            buildAnnotatedString {
+                                withStyle(SpanStyle(color = colors.textPrimary, fontWeight = FontWeight.SemiBold)) {
+                                    append("No measurements yet")
+                                }
+                            }
+                        },
                         fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.weight(1f)
                     )
                     Box {
@@ -179,7 +201,9 @@ fun MeasurementsScreen(
             item {
                 SmoothLineChart(
                     points = chartPoints,
-                    yAxisFormatter = { v -> "${UnitFormatter.formatNumber(v.toDouble())}$unitSuffix" }
+                    yAxisFormatter = { v -> "${UnitFormatter.formatNumber(v.toDouble())}$unitSuffix" },
+                    selectedIndex = selectedPointIndex,
+                    onSelectIndex = { selectedPointIndex = it }
                 )
             }
 

@@ -52,8 +52,11 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -107,11 +110,34 @@ fun ProfileScreen(
     val weekEntries = remember(workouts, selectedMetric, selectedTimeline, preferences.firstDayOfWeek, preferences.weightUnit) {
         buildWeeklyEntries(workouts, selectedMetric, selectedTimeline.weeks, preferences)
     }
-    val thisWeekValue = weekEntries.lastOrNull()?.value ?: 0f
-    val thisWeekLabel = when (selectedMetric) {
-        ProfileMetric.DURATION -> "${UnitFormatter.formatNumber(thisWeekValue.toDouble())} hours this week"
-        ProfileMetric.VOLUME -> "${thisWeekValue.roundToInt()} ${preferences.weightUnit.label} this week"
-        ProfileMetric.REPS -> "${thisWeekValue.roundToInt()} reps this week"
+    var selectedBarIndex by remember(weekEntries) { mutableStateOf<Int?>(null) }
+    val activeBarIdx = selectedBarIndex?.takeIf { it in weekEntries.indices } ?: weekEntries.lastIndex
+    val activeWeekValue = weekEntries.getOrNull(activeBarIdx)?.value ?: 0f
+    val weeksAgo = (weekEntries.lastIndex - activeBarIdx).coerceAtLeast(0)
+    val timeAgoText = when (weeksAgo) {
+        0 -> "this week"
+        1 -> "1 week ago"
+        else -> "$weeksAgo weeks ago"
+    }
+    val metricValueText = when (selectedMetric) {
+        ProfileMetric.DURATION -> {
+            val num = UnitFormatter.formatNumber(activeWeekValue.toDouble())
+            if (num == "1") "1 hour" else "$num hours"
+        }
+        ProfileMetric.VOLUME -> UnitFormatter.formatVolume(
+            UnitFormatter.displayToKg(activeWeekValue.toDouble(), preferences.weightUnit),
+            preferences.weightUnit
+        )
+        ProfileMetric.REPS -> "${String.format(Locale.US, "%,d", activeWeekValue.roundToInt())} reps"
+    }
+    val weekHeaderText = buildAnnotatedString {
+        withStyle(SpanStyle(color = colors.textPrimary, fontWeight = FontWeight.Bold)) {
+            append(metricValueText)
+        }
+        append(" ")
+        withStyle(SpanStyle(color = colors.textSecondary, fontWeight = FontWeight.Normal)) {
+            append(timeAgoText)
+        }
     }
 
     Column(
@@ -186,10 +212,8 @@ fun ProfileScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = thisWeekLabel,
-                            color = colors.textPrimary,
+                            text = weekHeaderText,
                             fontSize = 16.sp,
-                            fontWeight = FontWeight.Medium,
                             modifier = Modifier.weight(1f)
                         )
                         Box {
@@ -225,11 +249,13 @@ fun ProfileScreen(
                         entries = weekEntries,
                         yAxisFormatter = { v ->
                             when (selectedMetric) {
-                                ProfileMetric.DURATION -> "${v.roundToInt()} hrs"
-                                ProfileMetric.VOLUME -> if (v >= 1000) "${(v / 1000f).roundToInt()}k" else "${v.roundToInt()}"
+                                ProfileMetric.DURATION -> "${UnitFormatter.formatNumber(v.toDouble())} hrs"
+                                ProfileMetric.VOLUME -> if (v >= 1000) "${UnitFormatter.formatNumber((v / 1000f).toDouble())}k" else "${v.roundToInt()}"
                                 ProfileMetric.REPS -> "${v.roundToInt()}"
                             }
-                        }
+                        },
+                        selectedIndex = selectedBarIndex,
+                        onSelectIndex = { selectedBarIndex = it }
                     )
 
                     Spacer(Modifier.height(14.dp))

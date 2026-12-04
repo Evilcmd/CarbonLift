@@ -1,6 +1,9 @@
 package com.carbonlift.app.ui.components
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,6 +14,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -20,12 +25,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.carbonlift.app.data.model.RadarCategory
 import com.carbonlift.app.ui.theme.LocalCarbonLiftColors
+import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.sin
 
 data class BarChartEntry(
@@ -42,10 +51,22 @@ data class LineChartPoint(
 fun WeeklyBarChart(
     entries: List<BarChartEntry>,
     yAxisFormatter: (Float) -> String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    selectedIndex: Int? = null,
+    onSelectIndex: ((Int?) -> Unit)? = null
 ) {
     val colors = LocalCarbonLiftColors.current
     val maxVal = (entries.maxOfOrNull { it.value } ?: 0f).coerceAtLeast(1f)
+    val currentSelected by rememberUpdatedState(selectedIndex)
+    val currentEntriesSize by rememberUpdatedState(entries.size)
+    val currentOnSelect by rememberUpdatedState(onSelectIndex)
+
+    fun indexForBarX(x: Float, width: Float): Int? {
+        val count = currentEntriesSize
+        if (count <= 0 || width <= 0f) return null
+        val slotWidth = width / count
+        return (x / slotWidth).toInt().coerceIn(0, count - 1)
+    }
 
     Column(modifier = modifier) {
         Row(
@@ -72,6 +93,29 @@ fun WeeklyBarChart(
                 modifier = Modifier
                     .weight(1f)
                     .height(125.dp)
+                    .pointerInput(entries.size) {
+                        if (currentOnSelect == null || entries.isEmpty()) return@pointerInput
+                        detectTapGestures { offset ->
+                            val tapped = indexForBarX(offset.x, size.width.toFloat()) ?: return@detectTapGestures
+                            val next = if (currentSelected == tapped) null else tapped
+                            currentOnSelect?.invoke(next)
+                        }
+                    }
+                    .pointerInput(entries.size) {
+                        if (currentOnSelect == null || entries.isEmpty()) return@pointerInput
+                        detectHorizontalDragGestures(
+                            onDragStart = { offset ->
+                                indexForBarX(offset.x, size.width.toFloat())?.let {
+                                    currentOnSelect?.invoke(it)
+                                }
+                            },
+                            onHorizontalDrag = { change, _ ->
+                                indexForBarX(change.position.x, size.width.toFloat())?.let {
+                                    currentOnSelect?.invoke(it)
+                                }
+                            }
+                        )
+                    }
             ) {
                 val steps = 3
                 for (i in 0..steps) {
@@ -85,14 +129,30 @@ fun WeeklyBarChart(
                 }
                 if (entries.isNotEmpty()) {
                     val slotWidth = size.width / entries.size
-                    val barWidth = (slotWidth * 0.56f).coerceAtMost(28.dp.toPx())
+                    val barWidth = (slotWidth * 0.56f).coerceIn(2.dp.toPx().coerceAtMost(slotWidth), 28.dp.toPx())
+                    val activeIdx = selectedIndex?.takeIf { it in entries.indices }
+
+                    if (activeIdx != null) {
+                        val slotLeft = activeIdx * slotWidth
+                        drawRect(
+                            color = colors.primaryBlue.copy(alpha = 0.12f),
+                            topLeft = Offset(slotLeft, 0f),
+                            size = Size(slotWidth, size.height)
+                        )
+                    }
+
                     entries.forEachIndexed { idx, entry ->
                         val ratio = (entry.value / maxVal).coerceIn(0f, 1f)
                         val barH = size.height * ratio
                         if (barH > 0f) {
                             val left = idx * slotWidth + (slotWidth - barWidth) / 2f
+                            val barColor = when {
+                                activeIdx == null -> colors.primaryBlue
+                                activeIdx == idx -> colors.primaryBlue
+                                else -> colors.primaryBlue.copy(alpha = 0.35f)
+                            }
                             drawRoundRect(
-                                color = colors.primaryBlue,
+                                color = barColor,
                                 topLeft = Offset(left, size.height - barH),
                                 size = Size(barWidth, barH),
                                 cornerRadius = CornerRadius(4f, 4f)
@@ -128,7 +188,9 @@ fun WeeklyBarChart(
 fun SmoothLineChart(
     points: List<LineChartPoint>,
     yAxisFormatter: (Float) -> String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    selectedIndex: Int? = null,
+    onSelectIndex: ((Int?) -> Unit)? = null
 ) {
     val colors = LocalCarbonLiftColors.current
     if (points.isEmpty()) {
@@ -149,6 +211,27 @@ fun SmoothLineChart(
     val minY = (minRaw - span * 0.1f).coerceAtLeast(0f)
     val maxY = maxRaw + span * 0.1f
     val yRange = (maxY - minY).coerceAtLeast(0.01f)
+
+    val currentSelected by rememberUpdatedState(selectedIndex)
+    val currentPointsSize by rememberUpdatedState(points.size)
+    val currentOnSelect by rememberUpdatedState(onSelectIndex)
+
+    fun nearestPointIndex(x: Float, width: Float): Int? {
+        val count = currentPointsSize
+        if (count <= 0 || width <= 0f) return null
+        if (count == 1) return 0
+        var bestIdx = 0
+        var bestDist = Float.MAX_VALUE
+        for (idx in 0 until count) {
+            val ptX = width * (idx / (count - 1).toFloat())
+            val d = abs(ptX - x)
+            if (d < bestDist) {
+                bestDist = d
+                bestIdx = idx
+            }
+        }
+        return bestIdx
+    }
 
     Column(modifier = modifier) {
         Row(
@@ -173,6 +256,29 @@ fun SmoothLineChart(
                 modifier = Modifier
                     .weight(1f)
                     .height(125.dp)
+                    .pointerInput(points.size) {
+                        if (currentOnSelect == null || points.isEmpty()) return@pointerInput
+                        detectTapGestures { offset ->
+                            val tapped = nearestPointIndex(offset.x, size.width.toFloat()) ?: return@detectTapGestures
+                            val next = if (currentSelected == tapped) null else tapped
+                            currentOnSelect?.invoke(next)
+                        }
+                    }
+                    .pointerInput(points.size) {
+                        if (currentOnSelect == null || points.isEmpty()) return@pointerInput
+                        detectHorizontalDragGestures(
+                            onDragStart = { offset ->
+                                nearestPointIndex(offset.x, size.width.toFloat())?.let {
+                                    currentOnSelect?.invoke(it)
+                                }
+                            },
+                            onHorizontalDrag = { change, _ ->
+                                nearestPointIndex(change.position.x, size.width.toFloat())?.let {
+                                    currentOnSelect?.invoke(it)
+                                }
+                            }
+                        )
+                    }
             ) {
                 for (i in 0..2) {
                     val y = size.height * (i / 2f)
@@ -184,6 +290,17 @@ fun SmoothLineChart(
                     else size.width * (idx / (points.size - 1).toFloat())
                     val y = size.height - ((pt.value - minY) / yRange) * size.height
                     Offset(x, y)
+                }
+
+                val activeIdx = selectedIndex?.takeIf { it in coords.indices }
+                if (activeIdx != null) {
+                    val activeX = coords[activeIdx].x
+                    drawLine(
+                        color = colors.primaryBlue.copy(alpha = 0.65f),
+                        start = Offset(activeX, 0f),
+                        end = Offset(activeX, size.height),
+                        strokeWidth = 1.2.dp.toPx()
+                    )
                 }
 
                 if (coords.size >= 2) {
@@ -200,8 +317,13 @@ fun SmoothLineChart(
                     )
                 }
 
-                coords.forEach { pt ->
-                    drawCircle(colors.primaryBlue, radius = 4.dp.toPx(), center = pt)
+                coords.forEachIndexed { idx, pt ->
+                    if (idx == activeIdx) {
+                        drawCircle(colors.primaryBlue.copy(alpha = 0.28f), radius = 8.dp.toPx(), center = pt)
+                        drawCircle(colors.primaryBlue, radius = 5.dp.toPx(), center = pt)
+                    } else {
+                        drawCircle(colors.primaryBlue, radius = 4.dp.toPx(), center = pt)
+                    }
                 }
             }
         }
@@ -230,7 +352,9 @@ fun SmoothLineChart(
 fun MuscleRadarChart(
     currentValues: Map<RadarCategory, Float>,
     previousValues: Map<RadarCategory, Float>,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    selectedCategory: RadarCategory? = null,
+    onSelectCategory: ((RadarCategory?) -> Unit)? = null
 ) {
     val colors = LocalCarbonLiftColors.current
     val axes = listOf(
@@ -246,6 +370,13 @@ fun MuscleRadarChart(
         previousValues.values.maxOrNull() ?: 0f,
         1f
     )
+    val currentSelected by rememberUpdatedState(selectedCategory)
+    val currentOnSelect by rememberUpdatedState(onSelectCategory)
+
+    fun toggleCategory(cat: RadarCategory) {
+        val next = if (currentSelected == cat) null else cat
+        currentOnSelect?.invoke(next)
+    }
 
     Box(
         modifier = modifier
@@ -253,7 +384,36 @@ fun MuscleRadarChart(
             .height(250.dp),
         contentAlignment = Alignment.Center
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(onSelectCategory != null) {
+                    if (currentOnSelect == null) return@pointerInput
+                    detectTapGestures { tap ->
+                        val center = Offset(size.width / 2f, size.height / 2f)
+                        val dx = tap.x - center.x
+                        val dy = tap.y - center.y
+                        val dist = hypot(dx, dy)
+                        if (dist < 16.dp.toPx()) {
+                            currentOnSelect?.invoke(null)
+                            return@detectTapGestures
+                        }
+                        val deg = Math.toDegrees(atan2(dy.toDouble(), dx.toDouble()))
+                        // Axes sit at -60, 0, 60, 120, 180, 240 (-120) degrees
+                        var bestIdx = 0
+                        var bestDiff = Double.MAX_VALUE
+                        for (i in 0 until 6) {
+                            val target = -60.0 + i * 60.0
+                            val diff = abs((deg - target + 540.0) % 360.0 - 180.0)
+                            if (diff < bestDiff) {
+                                bestDiff = diff
+                                bestIdx = i
+                            }
+                        }
+                        toggleCategory(axes[bestIdx])
+                    }
+                }
+        ) {
             val center = Offset(size.width / 2f, size.height / 2f)
             val radius = (minOf(size.width, size.height) * 0.34f)
             val rings = 5
@@ -283,7 +443,13 @@ fun MuscleRadarChart(
 
             // Spokes
             for (i in 0 until 6) {
-                drawLine(colors.divider, center, vertexAt(i, 1f), strokeWidth = 1.dp.toPx())
+                val isAxisSelected = selectedCategory == axes[i]
+                drawLine(
+                    color = if (isAxisSelected) colors.primaryBlue else colors.divider,
+                    start = center,
+                    end = vertexAt(i, 1f),
+                    strokeWidth = if (isAxisSelected) 2.dp.toPx() else 1.dp.toPx()
+                )
             }
 
             fun drawPolygon(map: Map<RadarCategory, Float>, strokeColor: Color, fillColor: Color) {
@@ -301,22 +467,43 @@ fun MuscleRadarChart(
 
             drawPolygon(previousValues, Color(0xFF71757E), Color(0x3371757E))
             drawPolygon(currentValues, colors.primaryBlue, colors.primaryBlue.copy(alpha = 0.35f))
+
+            // Selected axis vertex highlights
+            val selectedIdx = selectedCategory?.let { axes.indexOf(it) }?.takeIf { it >= 0 }
+            if (selectedIdx != null) {
+                val cat = axes[selectedIdx]
+                val prevRatio = ((previousValues[cat] ?: 0f) / maxAxisVal).coerceIn(0.05f, 1f)
+                val curRatio = ((currentValues[cat] ?: 0f) / maxAxisVal).coerceIn(0.05f, 1f)
+                val prevPt = vertexAt(selectedIdx, prevRatio)
+                val curPt = vertexAt(selectedIdx, curRatio)
+                drawCircle(Color(0xFF71757E), radius = 4.5.dp.toPx(), center = prevPt)
+                drawCircle(colors.primaryBlue.copy(alpha = 0.28f), radius = 8.dp.toPx(), center = curPt)
+                drawCircle(colors.primaryBlue, radius = 5.dp.toPx(), center = curPt)
+            }
         }
 
         // Axis labels positioned around hexagon
+        @Composable
+        fun AxisLabel(category: RadarCategory, modifier: Modifier) {
+            val isSelected = selectedCategory == category
+            Text(
+                text = category.displayName,
+                color = if (isSelected) colors.primaryBlue else colors.textSecondary,
+                fontSize = 12.sp,
+                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                modifier = modifier.then(
+                    if (onSelectCategory != null) Modifier.clickable { toggleCategory(category) } else Modifier
+                )
+            )
+        }
+
         Box(modifier = Modifier.fillMaxSize()) {
-            Text("Back", color = colors.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium,
-                modifier = Modifier.align(Alignment.TopStart).padding(start = 66.dp, top = 8.dp))
-            Text("Chest", color = colors.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium,
-                modifier = Modifier.align(Alignment.TopEnd).padding(end = 62.dp, top = 8.dp))
-            Text("Core", color = colors.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium,
-                modifier = Modifier.align(Alignment.CenterEnd).padding(end = 18.dp))
-            Text("Legs", color = colors.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium,
-                modifier = Modifier.align(Alignment.CenterStart).padding(start = 18.dp))
-            Text("Arms", color = colors.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium,
-                modifier = Modifier.align(Alignment.BottomStart).padding(start = 66.dp, bottom = 8.dp))
-            Text("Shoulders", color = colors.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 44.dp, bottom = 8.dp))
+            AxisLabel(RadarCategory.BACK, Modifier.align(Alignment.TopStart).padding(start = 66.dp, top = 8.dp))
+            AxisLabel(RadarCategory.CHEST, Modifier.align(Alignment.TopEnd).padding(end = 62.dp, top = 8.dp))
+            AxisLabel(RadarCategory.CORE, Modifier.align(Alignment.CenterEnd).padding(end = 18.dp))
+            AxisLabel(RadarCategory.LEGS, Modifier.align(Alignment.CenterStart).padding(start = 18.dp))
+            AxisLabel(RadarCategory.ARMS, Modifier.align(Alignment.BottomStart).padding(start = 66.dp, bottom = 8.dp))
+            AxisLabel(RadarCategory.SHOULDERS, Modifier.align(Alignment.BottomEnd).padding(end = 44.dp, bottom = 8.dp))
         }
     }
 }

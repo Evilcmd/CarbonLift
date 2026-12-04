@@ -43,7 +43,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -149,7 +152,8 @@ fun ExerciseSummaryScreen(
         }
     }
 
-    val latestPoint = chartPoints.lastOrNull()
+    var selectedPointIndex by remember(chartPoints) { mutableStateOf<Int?>(null) }
+    val activePoint = selectedPointIndex?.let { chartPoints.getOrNull(it) } ?: chartPoints.lastOrNull()
 
     val bodyMap = remember(exercise) {
         buildMap<MuscleGroup, Float> {
@@ -262,12 +266,24 @@ fun ExerciseSummaryScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = if (latestPoint != null) {
-                                "${formatMetricValue(selectedMetric, latestPoint.value, preferences)} ${latestPoint.label}"
-                            } else "No sessions in range",
-                            color = colors.textPrimary,
+                            text = if (activePoint != null) {
+                                buildAnnotatedString {
+                                    withStyle(SpanStyle(color = colors.textPrimary, fontWeight = FontWeight.Bold)) {
+                                        append(formatMetricValue(selectedMetric, activePoint.value, preferences))
+                                    }
+                                    append(" ")
+                                    withStyle(SpanStyle(color = colors.primaryBlue, fontWeight = FontWeight.Medium)) {
+                                        append(activePoint.label)
+                                    }
+                                }
+                            } else {
+                                buildAnnotatedString {
+                                    withStyle(SpanStyle(color = colors.textPrimary, fontWeight = FontWeight.SemiBold)) {
+                                        append("No sessions in range")
+                                    }
+                                }
+                            },
                             fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.weight(1f)
                         )
                         Box {
@@ -301,7 +317,9 @@ fun ExerciseSummaryScreen(
                     Spacer(Modifier.height(10.dp))
                     SmoothLineChart(
                         points = chartPoints,
-                        yAxisFormatter = { v -> formatMetricShortAxis(selectedMetric, v, preferences) }
+                        yAxisFormatter = { v -> formatMetricShortAxis(selectedMetric, v, preferences) },
+                        selectedIndex = selectedPointIndex,
+                        onSelectIndex = { selectedPointIndex = it }
                     )
 
                     Spacer(Modifier.height(12.dp))
@@ -524,8 +542,10 @@ private fun computeSessionMetricValue(
 private fun formatMetricValue(metric: SummaryMetric, value: Float, prefs: UserPreferences): String {
     return when (metric) {
         SummaryMetric.HEAVIEST_WEIGHT, SummaryMetric.ONE_REP_MAX,
-        SummaryMetric.BEST_SET_VOLUME, SummaryMetric.TOTAL_VOLUME,
-        SummaryMetric.LOWEST_ASSISTANCE -> "${UnitFormatter.formatNumber(value.toDouble())} ${prefs.weightUnit.label}"
+        SummaryMetric.BEST_SET_VOLUME, SummaryMetric.TOTAL_VOLUME ->
+            "${UnitFormatter.formatNumber(value.toDouble())} ${prefs.weightUnit.label}"
+        SummaryMetric.LOWEST_ASSISTANCE ->
+            "-${UnitFormatter.formatNumber(value.toDouble())} ${prefs.weightUnit.label}"
         SummaryMetric.MAX_REPS, SummaryMetric.TOTAL_REPS -> "${value.toInt()} reps"
         SummaryMetric.LONGEST_DURATION, SummaryMetric.TOTAL_DURATION -> UnitFormatter.formatDurationShort(value.toInt())
         SummaryMetric.LONGEST_DISTANCE -> "${UnitFormatter.formatNumber(value.toDouble())} ${prefs.distanceUnit.shortLabel}"
@@ -536,10 +556,16 @@ private fun formatMetricValue(metric: SummaryMetric, value: Float, prefs: UserPr
 
 private fun formatMetricShortAxis(metric: SummaryMetric, value: Float, prefs: UserPreferences): String {
     return when (metric) {
-        SummaryMetric.LONGEST_DURATION, SummaryMetric.TOTAL_DURATION -> "${(value / 60f).toInt()}m"
+        SummaryMetric.LONGEST_DURATION, SummaryMetric.TOTAL_DURATION -> {
+            val sec = value.toInt()
+            if (sec < 60) "${sec}s" else "${sec / 60}m"
+        }
         SummaryMetric.MAX_REPS, SummaryMetric.TOTAL_REPS -> value.toInt().toString()
         SummaryMetric.LONGEST_DISTANCE -> "${UnitFormatter.formatNumber(value.toDouble())}${prefs.distanceUnit.shortLabel}"
-        else -> "${value.toInt()} ${prefs.weightUnit.label}"
+        SummaryMetric.BEST_PACE -> "${UnitFormatter.formatNumber(value.toDouble())} min/${prefs.distanceUnit.shortLabel}"
+        SummaryMetric.BEST_WORK -> UnitFormatter.formatNumber(value.toDouble())
+        SummaryMetric.LOWEST_ASSISTANCE -> "-${UnitFormatter.formatNumber(value.toDouble())} ${prefs.weightUnit.label}"
+        else -> "${UnitFormatter.formatNumber(value.toDouble())} ${prefs.weightUnit.label}"
     }
 }
 

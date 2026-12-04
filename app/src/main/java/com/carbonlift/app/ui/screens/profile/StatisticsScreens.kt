@@ -67,6 +67,10 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+private fun formatRadarValue(value: Float): String =
+    if (abs(value - value.roundToInt()) < 0.05f) value.roundToInt().toString()
+    else UnitFormatter.formatNumber(value.toDouble())
+
 /**
  * Statistics Hub (Page 21):
  * - Last 7 days body graph + day pills
@@ -258,6 +262,7 @@ fun SetCountPerMuscleScreen(
     val counts = remember(filtered) { computeSetCountPerMuscle(filtered) }
     val totalSets = counts.values.sum()
     val maxSets = (counts.values.maxOrNull() ?: 1).coerceAtLeast(1)
+    var selectedMuscle by remember(selectedRange) { mutableStateOf<MuscleGroup?>(null) }
 
     Column(modifier = Modifier.fillMaxSize().background(colors.background)) {
         Row(
@@ -319,13 +324,32 @@ fun SetCountPerMuscleScreen(
 
             items(MuscleGroup.entries.toList()) { muscle ->
                 val count = counts[muscle] ?: 0
-                Column(modifier = Modifier.fillMaxWidth()) {
+                val isSelected = selectedMuscle == muscle
+                val sharePct = if (totalSets > 0) ((count * 100f) / totalSets).roundToInt() else 0
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (isSelected) colors.surfaceElevated else Color.Transparent)
+                        .clickable { selectedMuscle = if (isSelected) null else muscle }
+                        .padding(horizontal = 6.dp, vertical = 6.dp)
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(muscle.displayName, color = colors.textPrimary, fontSize = 14.sp)
-                        Text("$count sets", color = if (count > 0) colors.primaryBlue else colors.textTertiary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            muscle.displayName,
+                            color = if (isSelected) colors.primaryBlue else colors.textPrimary,
+                            fontSize = 14.sp,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
+                        )
+                        Text(
+                            text = if (isSelected && totalSets > 0) "$count sets ($sharePct%)" else "$count sets",
+                            color = if (count > 0 || isSelected) colors.primaryBlue else colors.textTertiary,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
                     Spacer(Modifier.height(6.dp))
                     Box(
@@ -341,7 +365,10 @@ fun SetCountPerMuscleScreen(
                                     .fillMaxWidth((count / maxSets.toFloat()).coerceIn(0.03f, 1f))
                                     .height(8.dp)
                                     .clip(RoundedCornerShape(4.dp))
-                                    .background(colors.primaryBlue)
+                                    .background(
+                                        if (selectedMuscle == null || isSelected) colors.primaryBlue
+                                        else colors.primaryBlue.copy(alpha = 0.35f)
+                                    )
                             )
                         }
                     }
@@ -528,6 +555,7 @@ fun MuscleRadarScreen(
 
     val currentRadar = remember(currentWorkouts) { computeRadarMap(currentWorkouts) }
     val previousRadar = remember(previousWorkouts) { computeRadarMap(previousWorkouts) }
+    var selectedRadarCategory by remember(selectedRange) { mutableStateOf<RadarCategory?>(null) }
 
     val curCount = currentWorkouts.size
     val prevCount = previousWorkouts.size
@@ -586,7 +614,41 @@ fun MuscleRadarScreen(
             }
 
             item {
-                MuscleRadarChart(currentValues = currentRadar, previousValues = previousRadar)
+                MuscleRadarChart(
+                    currentValues = currentRadar,
+                    previousValues = previousRadar,
+                    selectedCategory = selectedRadarCategory,
+                    onSelectCategory = { selectedRadarCategory = it }
+                )
+                selectedRadarCategory?.let { cat ->
+                    val curVal = currentRadar[cat] ?: 0f
+                    val prevVal = previousRadar[cat] ?: 0f
+                    val diff = curVal - prevVal
+                    val sign = if (diff >= 0f) "+" else ""
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 6.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(colors.surfaceElevated)
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = cat.displayName,
+                            color = colors.primaryBlue,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "Current: ${formatRadarValue(curVal)} sets  ·  Prev: ${formatRadarValue(prevVal)} sets  ($sign${formatRadarValue(diff)})",
+                            color = colors.textPrimary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                     horizontalArrangement = Arrangement.Center,
