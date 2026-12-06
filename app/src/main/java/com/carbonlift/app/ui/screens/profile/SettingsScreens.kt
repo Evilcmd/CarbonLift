@@ -554,6 +554,7 @@ fun FirstWeekdayScreen(
 @Composable
 fun ExportImportScreen(
     onBack: () -> Unit,
+    onExportCsv: suspend () -> String,
     onExportJson: suspend () -> String,
     onImportData: suspend (String) -> String
 ) {
@@ -564,7 +565,33 @@ fun ExportImportScreen(
     var isError by remember { mutableStateOf(false) }
     var isBusy by remember { mutableStateOf(false) }
 
-    val exportLauncher = rememberLauncherForActivityResult(
+    val exportCsvLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                isBusy = true
+                statusMessage = null
+                runCatching {
+                    withContext(Dispatchers.IO) {
+                        val data = onExportCsv()
+                        context.contentResolver.openOutputStream(uri)?.use { out ->
+                            out.write(data.toByteArray(Charsets.UTF_8))
+                        }
+                    }
+                }.onSuccess {
+                    isError = false
+                    statusMessage = "Workouts exported in Hevy CSV format."
+                }.onFailure {
+                    isError = true
+                    statusMessage = "Export failed: ${it.localizedMessage ?: "Unknown error"}"
+                }
+                isBusy = false
+            }
+        }
+    }
+
+    val exportJsonLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
     ) { uri ->
         if (uri != null) {
@@ -575,7 +602,7 @@ fun ExportImportScreen(
                     withContext(Dispatchers.IO) {
                         val data = onExportJson()
                         context.contentResolver.openOutputStream(uri)?.use { out ->
-                            out.write(data.toByteArray())
+                            out.write(data.toByteArray(Charsets.UTF_8))
                         }
                     }
                 }.onSuccess {
@@ -619,10 +646,19 @@ fun ExportImportScreen(
         SettingsTopBar("Export & Import Data", onBack)
         SettingsNavRow(
             icon = Icons.Outlined.UploadFile,
-            title = "Export Data",
+            title = "Export Workouts (.csv — Hevy Format)",
             onClick = {
                 if (!isBusy) {
-                    exportLauncher.launch("carbonlift_backup_${System.currentTimeMillis()}.json")
+                    exportCsvLauncher.launch("carbonlift_workouts_${System.currentTimeMillis()}.csv")
+                }
+            }
+        )
+        SettingsNavRow(
+            icon = Icons.Outlined.UploadFile,
+            title = "Export Full Backup (.json)",
+            onClick = {
+                if (!isBusy) {
+                    exportJsonLauncher.launch("carbonlift_backup_${System.currentTimeMillis()}.json")
                 }
             }
         )
@@ -636,7 +672,7 @@ fun ExportImportScreen(
             }
         )
         Text(
-            text = "Import supports CarbonLift backups (.json) and Hevy workout exports (.csv).",
+            text = "Export workouts in Hevy-compatible CSV (.csv) or create a full CarbonLift backup (.json) with routines, folders, and measurements. Import supports both formats.",
             color = colors.textSecondary,
             fontSize = 13.sp,
             lineHeight = 18.sp,

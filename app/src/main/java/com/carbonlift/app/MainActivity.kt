@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -144,6 +145,22 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+        }
+    }
+}
+
+private fun navigateToTab(navController: NavHostController, tabRoute: String) {
+    val current = navController.currentBackStackEntry?.destination?.route
+    if (current == tabRoute) return
+    val poppedToRoot = navController.popBackStack(tabRoute, inclusive = false)
+    if (!poppedToRoot) {
+        navController.navigate(tabRoute) {
+            popUpTo(navController.graph.findStartDestination().id) {
+                inclusive = false
+                saveState = false
+            }
+            launchSingleTop = true
+            restoreState = false
         }
     }
 }
@@ -321,13 +338,7 @@ private fun CarbonLiftRoot(
 
                         NavigationBarItem(
                             selected = isHome,
-                            onClick = {
-                                navController.navigate("home") {
-                                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
+                            onClick = { navigateToTab(navController, "home") },
                             icon = {
                                 Icon(
                                     imageVector = if (isHome) Icons.Filled.Home else Icons.Outlined.Home,
@@ -345,13 +356,7 @@ private fun CarbonLiftRoot(
                         )
                         NavigationBarItem(
                             selected = isWorkout,
-                            onClick = {
-                                navController.navigate("workout") {
-                                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
+                            onClick = { navigateToTab(navController, "workout") },
                             icon = {
                                 Icon(
                                     imageVector = Icons.Filled.FitnessCenter,
@@ -369,13 +374,7 @@ private fun CarbonLiftRoot(
                         )
                         NavigationBarItem(
                             selected = isProfile,
-                            onClick = {
-                                navController.navigate("profile") {
-                                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
+                            onClick = { navigateToTab(navController, "profile") },
                             icon = {
                                 Icon(
                                     imageVector = if (isProfile) Icons.Filled.Person else Icons.Outlined.Person,
@@ -416,13 +415,7 @@ private fun CarbonLiftRoot(
                             navController.navigate("active_workout")
                         },
                         onDeleteWorkout = { id -> vm.deleteWorkout(id) },
-                        onGoToWorkoutTab = {
-                            navController.navigate("workout") {
-                                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        }
+                        onGoToWorkoutTab = { navigateToTab(navController, "workout") }
                     )
                 }
 
@@ -878,6 +871,7 @@ private fun CarbonLiftRoot(
                 composable("settings_export_import") {
                     ExportImportScreen(
                         onBack = { navController.popBackStack() },
+                        onExportCsv = { vm.exportWorkoutsHevyCsv() },
                         onExportJson = { vm.exportBackupJson() },
                         onImportData = { vm.importData(it) }
                     )

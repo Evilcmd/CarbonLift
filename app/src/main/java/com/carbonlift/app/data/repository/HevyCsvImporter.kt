@@ -1,5 +1,6 @@
 package com.carbonlift.app.data.repository
 
+import com.carbonlift.app.data.local.SeedCatalog
 import com.carbonlift.app.data.model.Equipment
 import com.carbonlift.app.data.model.ExerciseType
 import com.carbonlift.app.data.model.MuscleGroup
@@ -67,69 +68,14 @@ object HevyCsvImporter {
         DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm", Locale.US)
     )
 
-    // Verified exact canonical SeedCatalog names for common Hevy exercise titles
+    // Canonical SeedCatalog names (now Hevy-aligned) for common variants/older CSV titles
     private val hevyToSeedAliases: Map<String, String> = mapOf(
-        "bench press (barbell)" to "Barbell Bench Press",
-        "incline bench press (barbell)" to "Barbell Incline Bench Press",
-        "decline bench press (barbell)" to "Barbell Decline Bench Press",
-        "bench press - wide grip (barbell)" to "Barbell Bench Press",
-        "bench press (dumbbell)" to "Dumbbell Bench Press",
-        "incline bench press (dumbbell)" to "Dumbbell Incline Bench Press",
-        "bench press (smith machine)" to "Smith Bench Press",
-        "squat (barbell)" to "Barbell Full Squat",
-        "deadlift (barbell)" to "Barbell Deadlift",
-        "sumo deadlift" to "Barbell Sumo Deadlift",
-        "romanian deadlift (dumbbell)" to "Dumbbell Romanian Deadlift",
-        "good morning (barbell)" to "Barbell Good Morning",
-        "bent over row (barbell)" to "Barbell Bent Over Row",
-        "pendlay row (barbell)" to "Barbell Pendlay Row",
-        "bent over row (dumbbell)" to "Dumbbell Bent Over Row",
-        "dumbbell row" to "Dumbbell Bent Over Row",
-        "overhead press (barbell)" to "Barbell Seated Overhead Press",
-        "shoulder press (dumbbell)" to "Dumbbell Seated Shoulder Press",
-        "lateral raise (dumbbell)" to "Dumbbell Lateral Raise",
-        "lateral raise (cable)" to "Cable Lateral Raise",
-        "front raise (dumbbell)" to "Dumbbell Front Raise",
-        "pull up" to "Pull-Up",
-        "neutral grip pull up" to "Pull Up (Neutral Grip)",
-        "chin up" to "Chin-Up",
-        "scapular pull ups" to "Scapular Pull-Up",
-        "pull up (assisted)" to "Assisted Pull-Up",
-        "chest dip (assisted)" to "Assisted Chest Dip (Kneeling)",
-        "push up" to "Push-Up",
-        "push up - close grip" to "Close-Grip Push-Up",
-        "triceps rope pushdown" to "Cable Pushdown (With Rope Attachment)",
-        "triceps pushdown" to "Cable Pushdown",
-        "triceps kickback (dumbbell)" to "Dumbbell Kickback",
-        "triceps kickback (cable)" to "Cable Kickback",
-        "skullcrusher (barbell)" to "Barbell Lying Triceps Extension Skull Crusher",
-        "bicep curl (barbell)" to "Barbell Curl",
-        "bicep curl (dumbbell)" to "Dumbbell Biceps Curl",
-        "hammer curl (dumbbell)" to "Dumbbell Hammer Curl",
-        "preacher curl (dumbbell)" to "Dumbbell Preacher Curl",
-        "seated incline curl (dumbbell)" to "Dumbbell Incline Biceps Curl",
-        "reverse curl (dumbbell)" to "Dumbbell Standing Reverse Curl",
-        "ez bar biceps curl" to "EZ Barbell Curl",
-        "lat pulldown (cable)" to "Cable Lat Pulldown Full Range of Motion",
-        "seated cable row - v grip (cable)" to "Cable Seated Row",
-        "seated cable row - bar grip" to "Cable Seated Row",
-        "leg extension (machine)" to "Lever Leg Extension",
-        "lying leg curl (machine)" to "Lever Lying Leg Curl",
-        "seated leg curl (machine)" to "Lever Seated Leg Curl",
-        "leg press (machine)" to "Sled 45° Leg Press",
-        "single leg press (machine)" to "Lever Horizontal One Leg Press",
-        "standing calf raise (barbell)" to "Barbell Standing Calf Raise",
-        "hip adduction (cable)" to "Cable Hip Adduction",
-        "hip abduction (cable)" to "Lever Seated Hip Abduction",
-        "shrug (barbell)" to "Barbell Shrug",
-        "shrug (cable)" to "Cable Shrug",
-        "lunge (barbell)" to "Barbell Lunge",
-        "crunch (weighted)" to "Weighted Crunch",
-        "cable crunch" to "Cable Kneeling Crunch",
-        "cable pull through" to "Cable Pull Through (With Rope)",
-        "chest supported reverse fly (dumbbell)" to "Dumbbell One Arm Reverse Fly (With Support)",
-        "treadmill" to "Walking on Incline Treadmill",
-        "elliptical trainer" to "Walk Elliptical Cross Trainer"
+        "bench press (barbell)" to "Bench Press (Barbell)",
+        "bench press - wide grip (barbell)" to "Bench Press - Wide Grip (Barbell)",
+        "rope jump" to "Jump Rope",
+        "seated cable row - bar grip" to "Seated Cable Row - Bar Grip",
+        "seated cable row - v grip (cable)" to "Seated Cable Row - V Grip (Cable)",
+        "neutral grip pull up" to "Pull Up (Neutral Grip)"
     )
 
     fun looksLikeCsv(rawText: String): Boolean {
@@ -388,6 +334,7 @@ object HevyCsvImporter {
         candidates.add(trimmed)
 
         hevyToSeedAliases[lower]?.let { candidates.add(it) }
+        SeedCatalog.legacyNameToHevyName[lower]?.let { candidates.add(it) }
 
         val parenMatch = Regex("""^(.+?)\s*\((Barbell|Dumbbell|Cable|Machine|Kettlebell|Band|Weighted)\)$""", RegexOption.IGNORE_CASE)
             .matchEntire(trimmed)

@@ -978,6 +978,7 @@ class CarbonLiftViewModel(application: Application) : AndroidViewModel(applicati
     fun setHasSeenIntro(seen: Boolean) = viewModelScope.launch { prefsRepository.setHasSeenIntro(seen) }
 
     suspend fun exportBackupJson(): String = repository.exportBackupJson()
+    suspend fun exportWorkoutsHevyCsv(): String = repository.exportWorkoutsHevyCsv()
     suspend fun importBackupJson(raw: String) = repository.importBackupJson(raw)
     suspend fun importData(raw: String): String = repository.importData(raw)
 

@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
@@ -36,9 +37,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,6 +68,24 @@ enum class ExerciseBrowserMode {
     PICK_MULTI,
     REPLACE_SINGLE,
     DIRECTORY
+}
+
+private val LongListSaver: Saver<List<Long>, LongArray> = Saver(
+    save = { it.toLongArray() },
+    restore = { it.toList() }
+)
+
+internal fun toggleSelectedExerciseId(selectedIds: List<Long>, exerciseId: Long): List<Long> =
+    if (exerciseId in selectedIds) selectedIds.filterNot { it == exerciseId }
+    else selectedIds + exerciseId
+
+internal fun resolveSelectedExercises(
+    allExercises: List<Exercise>,
+    selectedIds: List<Long>
+): List<Exercise> {
+    if (selectedIds.isEmpty()) return emptyList()
+    val byId = allExercises.associateBy { it.id }
+    return selectedIds.mapNotNull { byId[it] }
 }
 
 private val SEARCH_SYNONYMS = mapOf(
@@ -166,10 +188,23 @@ fun ExerciseBrowserScreen(
     onReplaceSelected: (Exercise) -> Unit = {}
 ) {
     val colors = LocalCarbonLiftColors.current
-    var searchQuery by remember { mutableStateOf("") }
-    var selectedEquipment by remember { mutableStateOf<Equipment?>(null) }
-    var selectedMuscle by remember { mutableStateOf<MuscleGroup?>(null) }
-    var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var selectedEquipmentName by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedMuscleName by rememberSaveable { mutableStateOf<String?>(null) }
+    val selectedOrderState: MutableState<List<Long>> = rememberSaveable(stateSaver = LongListSaver) {
+        mutableStateOf(emptyList())
+    }
+    val selectedOrder = selectedOrderState.value
+    val selectedIdSet = remember(selectedOrder) { selectedOrder.toSet() }
+    val listState = rememberLazyListState()
+
+    val selectedEquipment = remember(selectedEquipmentName) {
+        selectedEquipmentName?.let { name -> Equipment.entries.find { it.name == name } }
+    }
+    val selectedMuscle = remember(selectedMuscleName) {
+        selectedMuscleName?.let { name -> MuscleGroup.entries.find { it.name == name } }
+    }
+
     var showEquipmentSheet by remember { mutableStateOf(false) }
     var showMuscleSheet by remember { mutableStateOf(false) }
 
@@ -199,10 +234,10 @@ fun ExerciseBrowserScreen(
 
     val filteredRecent = remember(recentExercises) { recentExercises.take(12) }
 
-    fun handleRowClick(ex: Exercise) {
+    val onRowClickForExercise: (Exercise) -> Unit = { ex ->
         when (mode) {
             ExerciseBrowserMode.PICK_MULTI -> {
-                selectedIds = if (ex.id in selectedIds) selectedIds - ex.id else selectedIds + ex.id
+                selectedOrderState.value = toggleSelectedExerciseId(selectedOrderState.value, ex.id)
             }
             ExerciseBrowserMode.REPLACE_SINGLE -> onReplaceSelected(ex)
             ExerciseBrowserMode.DIRECTORY -> onOpenExerciseSummary(ex.id)
@@ -311,8 +346,9 @@ fun ExerciseBrowserScreen(
             }
 
             LazyColumn(
+                state = listState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = if (selectedIds.isNotEmpty()) 88.dp else 24.dp)
+                contentPadding = PaddingValues(bottom = if (selectedOrder.isNotEmpty()) 88.dp else 24.dp)
             ) {
                 if (isSearchingOrFiltering) {
                     item { SectionHeader("Results (${rankedResults.size})") }
@@ -332,8 +368,8 @@ fun ExerciseBrowserScreen(
                             ExerciseRow(
                                 exercise = ex,
                                 mode = mode,
-                                isSelected = ex.id in selectedIds,
-                                onRowClick = { handleRowClick(ex) },
+                                isSelected = ex.id in selectedIdSet,
+                                onRowClick = { onRowClickForExercise(ex) },
                                 onInfoClick = { onOpenExerciseSummary(ex.id) }
                             )
                         }
@@ -345,8 +381,8 @@ fun ExerciseBrowserScreen(
                             ExerciseRow(
                                 exercise = ex,
                                 mode = mode,
-                                isSelected = ex.id in selectedIds,
-                                onRowClick = { handleRowClick(ex) },
+                                isSelected = ex.id in selectedIdSet,
+                                onRowClick = { onRowClickForExercise(ex) },
                                 onInfoClick = { onOpenExerciseSummary(ex.id) }
                             )
                         }
@@ -358,8 +394,8 @@ fun ExerciseBrowserScreen(
                             ExerciseRow(
                                 exercise = ex,
                                 mode = mode,
-                                isSelected = ex.id in selectedIds,
-                                onRowClick = { handleRowClick(ex) },
+                                isSelected = ex.id in selectedIdSet,
+                                onRowClick = { onRowClickForExercise(ex) },
                                 onInfoClick = { onOpenExerciseSummary(ex.id) }
                             )
                         }
@@ -370,8 +406,8 @@ fun ExerciseBrowserScreen(
                         ExerciseRow(
                             exercise = ex,
                             mode = mode,
-                            isSelected = ex.id in selectedIds,
-                            onRowClick = { handleRowClick(ex) },
+                            isSelected = ex.id in selectedIdSet,
+                            onRowClick = { onRowClickForExercise(ex) },
                             onInfoClick = { onOpenExerciseSummary(ex.id) }
                         )
                     }
@@ -380,11 +416,11 @@ fun ExerciseBrowserScreen(
         }
 
         // Bottom Add N exercises button (Page 13)
-        if (mode == ExerciseBrowserMode.PICK_MULTI && selectedIds.isNotEmpty()) {
-            val count = selectedIds.size
+        if (mode == ExerciseBrowserMode.PICK_MULTI && selectedOrder.isNotEmpty()) {
+            val count = selectedOrder.size
             Button(
                 onClick = {
-                    val chosen = allExercises.filter { it.id in selectedIds }
+                    val chosen = resolveSelectedExercises(allExercises, selectedOrderState.value)
                     onAddSelected(chosen)
                 },
                 modifier = Modifier
@@ -457,7 +493,7 @@ fun ExerciseBrowserScreen(
             ) {
                 Button(
                     onClick = {
-                        selectedEquipment = null
+                        selectedEquipmentName = null
                         showEquipmentSheet = false
                     },
                     modifier = Modifier.weight(1f).height(46.dp),
@@ -468,7 +504,7 @@ fun ExerciseBrowserScreen(
                 }
                 Button(
                     onClick = {
-                        selectedEquipment = tempEq
+                        selectedEquipmentName = tempEq?.name
                         showEquipmentSheet = false
                     },
                     modifier = Modifier.weight(1f).height(46.dp),
@@ -533,7 +569,7 @@ fun ExerciseBrowserScreen(
             ) {
                 Button(
                     onClick = {
-                        selectedMuscle = null
+                        selectedMuscleName = null
                         showMuscleSheet = false
                     },
                     modifier = Modifier.weight(1f).height(46.dp),
@@ -544,7 +580,7 @@ fun ExerciseBrowserScreen(
                 }
                 Button(
                     onClick = {
-                        selectedMuscle = tempMuscle
+                        selectedMuscleName = tempMuscle?.name
                         showMuscleSheet = false
                     },
                     modifier = Modifier.weight(1f).height(46.dp),
@@ -609,7 +645,7 @@ private fun ExerciseRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(if (isSelected) colors.primaryBlueMuted.copy(alpha = 0.55f) else colors.background)
+            .background(if (isSelected) colors.primaryBlueMuted else colors.background)
             .clickable(onClick = onRowClick)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically

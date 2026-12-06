@@ -436,6 +436,11 @@ class WorkoutRepository(
         return json.encodeToString(payload)
     }
 
+    suspend fun exportWorkoutsHevyCsv(): String {
+        val workouts = workoutDao.getAllWorkoutsOnce().map { it.toDomain() }
+        return HevyCsvExporter.exportWorkouts(workouts)
+    }
+
     suspend fun importBackupJson(rawJson: String) {
         val payload = json.decodeFromString<BackupPayload>(rawJson)
         db.withTransaction {

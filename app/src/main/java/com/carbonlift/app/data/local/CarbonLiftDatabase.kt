@@ -197,10 +197,30 @@ abstract class CarbonLiftDatabase : RoomDatabase() {
             val dao = db.exerciseDao()
             val seeds = SeedCatalog.defaultExercises
             val seedByName = seeds.associateBy { it.name.lowercase() }
+            val renames = SeedCatalog.legacyNameToHevyName
 
             db.withTransaction {
-                val existing = dao.getAllOnce()
-                val existingByName = existing.associateBy { it.name.lowercase() }
+                val existing = dao.getAllOnce().toMutableList()
+                val existingByName = existing.associateBy { it.name.lowercase() }.toMutableMap()
+
+                // Rename pre-migration built-in rows in place so logged workouts & PRs keep their exercise ID
+                val pendingRenames = mutableListOf<ExerciseEntity>()
+                for (i in existing.indices) {
+                    val ex = existing[i]
+                    if (ex.isCustom) continue
+                    val targetHevyName = renames[ex.name.lowercase()] ?: continue
+                    val targetLower = targetHevyName.lowercase()
+                    if (targetLower !in existingByName) {
+                        val renamed = ex.copy(name = targetHevyName)
+                        existingByName.remove(ex.name.lowercase())
+                        existingByName[targetLower] = renamed
+                        existing[i] = renamed
+                        pendingRenames.add(renamed)
+                    }
+                }
+                if (pendingRenames.isNotEmpty()) {
+                    dao.updateAll(pendingRenames)
+                }
 
                 for (ex in existing) {
                     if (!ex.isCustom && ex.name.lowercase() !in seedByName) {
