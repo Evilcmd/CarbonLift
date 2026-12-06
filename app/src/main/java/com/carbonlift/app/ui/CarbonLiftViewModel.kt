@@ -954,9 +954,10 @@ class CarbonLiftViewModel(application: Application) : AndroidViewModel(applicati
         photoUri: String?,
         weightUnit: WeightUnit,
         distanceUnit: DistanceUnit,
-        measurementUnit: MeasurementUnit
+        measurementUnit: MeasurementUnit,
+        firstDayOfWeek: DayOfWeek
     ) = viewModelScope.launch {
-        prefsRepository.completeOnboarding(name, photoUri, weightUnit, distanceUnit, measurementUnit)
+        prefsRepository.completeOnboarding(name, photoUri, weightUnit, distanceUnit, measurementUnit, firstDayOfWeek)
     }
     fun setWeightUnit(u: WeightUnit) = viewModelScope.launch { prefsRepository.setWeightUnit(u) }
     fun setDistanceUnit(u: DistanceUnit) = viewModelScope.launch { prefsRepository.setDistanceUnit(u) }

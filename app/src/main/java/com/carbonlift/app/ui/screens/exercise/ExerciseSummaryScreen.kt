@@ -43,10 +43,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -75,7 +73,7 @@ private enum class SummaryRange(val label: String, val days: Long?) {
     ALL_TIME("All time", null)
 }
 
-private enum class SummaryMetric(val label: String) {
+internal enum class SummaryMetric(val label: String) {
     HEAVIEST_WEIGHT("Heaviest Weight"),
     ONE_REP_MAX("One Rep Max"),
     BEST_SET_VOLUME("Best Set Volume"),
@@ -90,6 +88,31 @@ private enum class SummaryMetric(val label: String) {
     BEST_WORK("Best Set Work")
 }
 
+internal data class ChartSessionEntry(
+    val workoutId: Long,
+    val point: LineChartPoint
+)
+
+internal fun buildChartSessionEntries(
+    sessions: List<Pair<WorkoutWithExercises, List<com.carbonlift.app.data.model.WorkoutSet>>>,
+    exerciseType: ExerciseType,
+    metric: SummaryMetric,
+    preferences: UserPreferences
+): List<ChartSessionEntry> = sessions.mapNotNull { (workout, sets) ->
+    val v = computeSessionMetricValue(exerciseType, metric, sets, preferences)
+    v?.let {
+        ChartSessionEntry(
+            workoutId = workout.id,
+            point = LineChartPoint(DateFormatters.formatShortDate(workout.startedAtMillis), it)
+        )
+    }
+}
+
+internal fun resolveActiveChartEntry(
+    entries: List<ChartSessionEntry>,
+    selectedIndex: Int?
+): ChartSessionEntry? = selectedIndex?.let { entries.getOrNull(it) } ?: entries.lastOrNull()
+
 /**
  * Exercise Page — Summary tab ONLY (Page 36, omitting History, How to, Leaderboard).
  * Graph metrics & Personal Records dynamically adapt to all 8 ExerciseTypes.
@@ -100,6 +123,7 @@ fun ExerciseSummaryScreen(
     workouts: List<WorkoutWithExercises>,
     preferences: UserPreferences,
     onBack: () -> Unit,
+    onOpenWorkoutDetail: (Long) -> Unit = {},
     onEditCustomExercise: (Long) -> Unit,
     onDeleteCustomExercise: (Long) -> Unit
 ) {
@@ -131,7 +155,7 @@ fun ExerciseSummaryScreen(
     // All sessions containing this exercise (sorted oldest -> newest for chart)
     val allSessions = remember(workouts, exercise.id) {
         workouts
-            .sortedBy { it.startedAtMillis }
+            .sortedWith(compareBy<WorkoutWithExercises> { it.startedAtMillis }.thenBy { it.id })
             .mapNotNull { w ->
                 val matchingSets = w.exercises
                     .filter { it.exercise.id == exercise.id }
@@ -145,15 +169,13 @@ fun ExerciseSummaryScreen(
         allSessions.filter { (w, _) -> w.startedAtMillis >= cutoffMillis }
     }
 
-    val chartPoints = remember(filteredSessions, selectedMetric, preferences) {
-        filteredSessions.mapNotNull { (w, sets) ->
-            val v = computeSessionMetricValue(exercise.exerciseType, selectedMetric, sets, preferences)
-            v?.let { LineChartPoint(DateFormatters.formatShortDate(w.startedAtMillis), it) }
-        }
+    val chartEntries = remember(filteredSessions, selectedMetric, preferences) {
+        buildChartSessionEntries(filteredSessions, exercise.exerciseType, selectedMetric, preferences)
     }
+    val chartPoints = remember(chartEntries) { chartEntries.map { it.point } }
 
-    var selectedPointIndex by remember(chartPoints) { mutableStateOf<Int?>(null) }
-    val activePoint = selectedPointIndex?.let { chartPoints.getOrNull(it) } ?: chartPoints.lastOrNull()
+    var selectedPointIndex by remember(chartEntries) { mutableStateOf<Int?>(null) }
+    val activeEntry = resolveActiveChartEntry(chartEntries, selectedPointIndex)
 
     val bodyMap = remember(exercise) {
         buildMap<MuscleGroup, Float> {
@@ -265,27 +287,42 @@ fun ExerciseSummaryScreen(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = if (activePoint != null) {
-                                buildAnnotatedString {
-                                    withStyle(SpanStyle(color = colors.textPrimary, fontWeight = FontWeight.Bold)) {
-                                        append(formatMetricValue(selectedMetric, activePoint.value, preferences))
-                                    }
-                                    append(" ")
-                                    withStyle(SpanStyle(color = colors.primaryBlue, fontWeight = FontWeight.Medium)) {
-                                        append(activePoint.label)
-                                    }
-                                }
-                            } else {
-                                buildAnnotatedString {
-                                    withStyle(SpanStyle(color = colors.textPrimary, fontWeight = FontWeight.SemiBold)) {
-                                        append("No sessions in range")
-                                    }
-                                }
-                            },
-                            fontSize = 15.sp,
-                            modifier = Modifier.weight(1f)
-                        )
+                        if (activeEntry != null) {
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = formatMetricValue(selectedMetric, activeEntry.point.value, preferences),
+                                    color = colors.textPrimary,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Spacer(Modifier.width(5.dp))
+                                Text(
+                                    text = activeEntry.point.label,
+                                    color = colors.primaryBlue,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    modifier = Modifier
+                                        .clickable(enabled = activeEntry.workoutId > 0L) {
+                                            onOpenWorkoutDetail(activeEntry.workoutId)
+                                        }
+                                        .padding(vertical = 4.dp)
+                                )
+                            }
+                        } else {
+                            Text(
+                                text = "No sessions in range",
+                                color = colors.textPrimary,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                         Box {
                             Row(
                                 modifier = Modifier

@@ -90,6 +90,9 @@ import com.carbonlift.app.data.model.UserPreferences
 import com.carbonlift.app.data.model.WeightUnit
 import com.carbonlift.app.ui.screens.profile.ProfileAvatar
 import com.carbonlift.app.ui.theme.LocalCarbonLiftColors
+import java.time.DayOfWeek
+import java.time.format.TextStyle as JavaTextStyle
+import java.util.Locale
 
 private enum class OnboardingStep {
     WELCOME,
@@ -202,7 +205,8 @@ fun IntroScreen(
         photoUri: String?,
         weightUnit: WeightUnit,
         distanceUnit: DistanceUnit,
-        measurementUnit: MeasurementUnit
+        measurementUnit: MeasurementUnit,
+        firstDayOfWeek: DayOfWeek
     ) -> Unit
 ) {
     val colors = LocalCarbonLiftColors.current
@@ -219,6 +223,7 @@ fun IntroScreen(
     var weightUnit by remember(preferences.weightUnit) { mutableStateOf(preferences.weightUnit) }
     var distanceUnit by remember(preferences.distanceUnit) { mutableStateOf(preferences.distanceUnit) }
     var measurementUnit by remember(preferences.measurementUnit) { mutableStateOf(preferences.measurementUnit) }
+    var firstDayOfWeek by remember(preferences.firstDayOfWeek) { mutableStateOf(preferences.firstDayOfWeek) }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
@@ -548,9 +553,21 @@ fun IntroScreen(
                         StepIconHeader(
                             icon = Icons.Default.Straighten,
                             title = "Choose your units",
-                            subtitle = "Set your preferred weight, distance, and measurement units. You can change these anytime in Settings."
+                            subtitle = "Set your preferred units and first day of the week. You can change these anytime in Settings."
                         )
                         Spacer(Modifier.height(28.dp))
+
+                        val weekdayOptions = remember {
+                            listOf(
+                                DayOfWeek.SUNDAY,
+                                DayOfWeek.MONDAY,
+                                DayOfWeek.TUESDAY,
+                                DayOfWeek.WEDNESDAY,
+                                DayOfWeek.THURSDAY,
+                                DayOfWeek.FRIDAY,
+                                DayOfWeek.SATURDAY
+                            )
+                        }
 
                         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                             OnboardingUnitCard(
@@ -574,6 +591,14 @@ fun IntroScreen(
                                 optionLabel = { it.label },
                                 onSelect = { measurementUnit = it }
                             )
+                            OnboardingUnitCard(
+                                label = "First Day of Week",
+                                selectedTrailingLabel = firstDayOfWeek.getDisplayName(JavaTextStyle.FULL, Locale.getDefault()),
+                                options = weekdayOptions,
+                                selected = firstDayOfWeek,
+                                optionLabel = { it.getDisplayName(JavaTextStyle.NARROW, Locale.US) },
+                                onSelect = { firstDayOfWeek = it }
+                            )
                         }
 
                         Spacer(Modifier.weight(1f))
@@ -588,7 +613,8 @@ fun IntroScreen(
                                     photoUri,
                                     weightUnit,
                                     distanceUnit,
-                                    measurementUnit
+                                    measurementUnit,
+                                    firstDayOfWeek
                                 )
                             }
                         )
@@ -644,7 +670,8 @@ private fun <T> OnboardingUnitCard(
     options: List<T>,
     selected: T,
     optionLabel: (T) -> String,
-    onSelect: (T) -> Unit
+    onSelect: (T) -> Unit,
+    selectedTrailingLabel: String? = null
 ) {
     val colors = LocalCarbonLiftColors.current
     Column(
@@ -655,12 +682,26 @@ private fun <T> OnboardingUnitCard(
             .border(1.dp, Color(0xFF232C3C), RoundedCornerShape(14.dp))
             .padding(14.dp)
     ) {
-        Text(
-            text = label,
-            color = Color(0xFF9CA3AF),
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = label,
+                color = Color(0xFF9CA3AF),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium
+            )
+            if (selectedTrailingLabel != null) {
+                Text(
+                    text = selectedTrailingLabel,
+                    color = colors.primaryBlue,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
         Spacer(Modifier.height(10.dp))
         Row(
             modifier = Modifier

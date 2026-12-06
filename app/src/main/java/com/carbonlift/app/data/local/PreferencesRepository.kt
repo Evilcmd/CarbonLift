@@ -85,7 +85,8 @@ class PreferencesRepository(private val context: Context) {
         photoUri: String?,
         weightUnit: WeightUnit,
         distanceUnit: DistanceUnit,
-        measurementUnit: MeasurementUnit
+        measurementUnit: MeasurementUnit,
+        firstDayOfWeek: DayOfWeek
     ) {
         context.dataStore.edit { p ->
             p[Keys.PROFILE_NAME] = name.trim().ifBlank { "Athlete" }
@@ -93,8 +94,10 @@ class PreferencesRepository(private val context: Context) {
             p[Keys.WEIGHT_UNIT] = weightUnit.name
             p[Keys.DISTANCE_UNIT] = distanceUnit.name
             p[Keys.MEASUREMENT_UNIT] = measurementUnit.name
+            p[Keys.FIRST_DAY_OF_WEEK] = firstDayOfWeek.name
             p[Keys.HAS_SEEN_INTRO] = true
         }
+        CalendarWidgetUpdater.refreshAll(context)
     }
 
     suspend fun setWeightUnit(unit: WeightUnit) {

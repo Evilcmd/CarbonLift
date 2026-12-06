@@ -131,9 +131,9 @@ class MainActivity : ComponentActivity() {
                     !activePrefs.hasSeenIntro || showIntroOverlay -> {
                         IntroScreen(
                             preferences = activePrefs,
-                            onCompleteOnboarding = { name, photoUri, weightUnit, distanceUnit, measurementUnit ->
+                            onCompleteOnboarding = { name, photoUri, weightUnit, distanceUnit, measurementUnit, firstDayOfWeek ->
                                 showIntroOverlay = false
-                                vm.completeOnboarding(name, photoUri, weightUnit, distanceUnit, measurementUnit)
+                                vm.completeOnboarding(name, photoUri, weightUnit, distanceUnit, measurementUnit, firstDayOfWeek)
                             }
                         )
                     }
@@ -707,6 +707,7 @@ private fun CarbonLiftRoot(
                         workouts = workouts,
                         preferences = prefs,
                         onBack = { navController.popBackStack() },
+                        onOpenWorkoutDetail = { wId -> navController.navigate("workout_detail/$wId") },
                         onEditCustomExercise = { id -> navController.navigate("create_exercise/$id") },
                         onDeleteCustomExercise = { id ->
                             vm.deleteCustomExercise(id) { navController.popBackStack() }
