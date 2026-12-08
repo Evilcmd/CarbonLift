@@ -231,7 +231,8 @@ data class ActiveSetUiState(
     val isCompleted: Boolean = false,
     val prBadges: List<PrBadge> = emptyList(),
     val prDetails: List<PrRecordDetail> = emptyList(),
-    val isTimerRunning: Boolean = false
+    val isTimerRunning: Boolean = false,
+    val hasCustomInputs: Boolean = false
 )
 
 data class ActiveExerciseUiState(
@@ -241,7 +242,8 @@ data class ActiveExerciseUiState(
     val routineNote: String = "",
     val workoutNote: String = "",
     val showWorkoutNoteField: Boolean = false,
-    val sets: List<ActiveSetUiState> = emptyList()
+    val sets: List<ActiveSetUiState> = emptyList(),
+    val previousSets: List<WorkoutSet> = emptyList()
 )
 
 data class ActiveWorkoutSession(

@@ -338,8 +338,13 @@ class CarbonLiftViewModel(application: Application) : AndroidViewModel(applicati
                     routineId = routine.id
                 )
                 prHistoryCache[rx.exercise.id] = repository.getHistoricalPrThresholds(rx.exercise.id)
+                val matchedPrevSets = matchPreviousSetsByType(rx.sets.map { it.setType }, prev.sets)
                 val sets = rx.sets.mapIndexed { idx, template ->
-                    val prevSet = prev.sets.getOrNull(idx)
+                    val prevSet = matchedPrevSets[idx]
+                    val hasTemplateTarget = template.weightKg != null ||
+                        template.reps != null ||
+                        template.durationSeconds != null ||
+                        template.distanceKm != null
                     val prefillWeightKg = template.weightKg ?: prevSet?.weightKg
                     val prefillReps = template.reps ?: prevSet?.reps
                     val prefillDuration = template.durationSeconds ?: prevSet?.durationSeconds
@@ -348,22 +353,14 @@ class CarbonLiftViewModel(application: Application) : AndroidViewModel(applicati
                     ActiveSetUiState(
                         localId = UUID.randomUUID().toString(),
                         setType = template.setType,
-                        previousText = prevSet?.let {
-                            UnitFormatter.formatSetSummary(
-                                rx.exercise.exerciseType,
-                                it,
-                                prefs.weightUnit,
-                                prefs.distanceUnit
-                            )
-                        } ?: "-",
-                        weightInput = prefillWeightKg?.let {
-                            UnitFormatter.formatNumber(UnitFormatter.kgToDisplay(it, prefs.weightUnit))
-                        } ?: "",
-                        repsInput = prefillReps?.toString() ?: "",
-                        durationSecondsInput = prefillDuration,
-                        distanceInput = prefillDistanceKm?.let {
-                            UnitFormatter.formatNumber(UnitFormatter.kmToDisplay(it, prefs.distanceUnit))
-                        } ?: ""
+                        previousText = formatPreviousText(rx.exercise.exerciseType, prevSet, prefs),
+                        hasCustomInputs = hasTemplateTarget
+                    ).withPrefilledInputs(
+                        weightKg = prefillWeightKg,
+                        reps = prefillReps,
+                        durationSeconds = prefillDuration,
+                        distanceKm = prefillDistanceKm,
+                        prefs = prefs
                     )
                 }
                 ActiveExerciseUiState(
@@ -373,7 +370,8 @@ class CarbonLiftViewModel(application: Application) : AndroidViewModel(applicati
                     routineNote = rx.routineNote,
                     workoutNote = prev.workoutNote,
                     showWorkoutNoteField = prev.workoutNote.isNotBlank(),
-                    sets = sets
+                    sets = sets,
+                    previousSets = prev.sets
                 )
             }
             _activeWorkout.value = ActiveWorkoutSession(
@@ -400,30 +398,23 @@ class CarbonLiftViewModel(application: Application) : AndroidViewModel(applicati
                 prHistoryCache[wx.exercise.id] =
                     repository.getHistoricalPrThresholds(wx.exercise.id, excludeWorkoutId = workout.id)
 
+                val matchedPrevSets = matchPreviousSetsByType(wx.sets.map { it.setType }, prev.sets)
                 val sets = wx.sets.mapIndexed { idx, s ->
-                    val prevSet = prev.sets.getOrNull(idx)
+                    val prevSet = matchedPrevSets[idx]
                     ActiveSetUiState(
                         localId = UUID.randomUUID().toString(),
                         setType = s.setType,
-                        previousText = prevSet?.let {
-                            UnitFormatter.formatSetSummary(
-                                wx.exercise.exerciseType,
-                                it,
-                                prefs.weightUnit,
-                                prefs.distanceUnit
-                            )
-                        } ?: "-",
-                        weightInput = s.weightKg?.let {
-                            UnitFormatter.formatNumber(UnitFormatter.kgToDisplay(it, prefs.weightUnit))
-                        } ?: "",
-                        repsInput = s.reps?.toString() ?: "",
-                        durationSecondsInput = s.durationSeconds,
-                        distanceInput = s.distanceKm?.let {
-                            UnitFormatter.formatNumber(UnitFormatter.kmToDisplay(it, prefs.distanceUnit))
-                        } ?: "",
+                        previousText = formatPreviousText(wx.exercise.exerciseType, prevSet, prefs),
                         rpeInput = s.rpe?.let { UnitFormatter.formatNumber(it) } ?: "",
                         isCompleted = s.isCompleted,
-                        prBadges = s.prBadges
+                        prBadges = s.prBadges,
+                        hasCustomInputs = true
+                    ).withPrefilledInputs(
+                        weightKg = s.weightKg,
+                        reps = s.reps,
+                        durationSeconds = s.durationSeconds,
+                        distanceKm = s.distanceKm,
+                        prefs = prefs
                     )
                 }
                 ActiveExerciseUiState(
@@ -433,7 +424,8 @@ class CarbonLiftViewModel(application: Application) : AndroidViewModel(applicati
                     routineNote = wx.routineNoteSnapshot,
                     workoutNote = wx.workoutNote,
                     showWorkoutNoteField = wx.workoutNote.isNotBlank(),
-                    sets = sets
+                    sets = sets,
+                    previousSets = prev.sets
                 )
             }
             val withDetails = builtExercises.fold(builtExercises) { acc, exItem ->
@@ -473,17 +465,13 @@ class CarbonLiftViewModel(application: Application) : AndroidViewModel(applicati
                         ActiveSetUiState(
                             localId = UUID.randomUUID().toString(),
                             setType = p.setType,
-                            previousText = UnitFormatter.formatSetSummary(
-                                ex.exerciseType, p, prefs.weightUnit, prefs.distanceUnit
-                            ),
-                            weightInput = p.weightKg?.let {
-                                UnitFormatter.formatNumber(UnitFormatter.kgToDisplay(it, prefs.weightUnit))
-                            } ?: "",
-                            repsInput = p.reps?.toString() ?: "",
-                            durationSecondsInput = p.durationSeconds,
-                            distanceInput = p.distanceKm?.let {
-                                UnitFormatter.formatNumber(UnitFormatter.kmToDisplay(it, prefs.distanceUnit))
-                            } ?: ""
+                            previousText = formatPreviousText(ex.exerciseType, p, prefs)
+                        ).withPrefilledInputs(
+                            weightKg = p.weightKg,
+                            reps = p.reps,
+                            durationSeconds = p.durationSeconds,
+                            distanceKm = p.distanceKm,
+                            prefs = prefs
                         )
                     }
                 } else {
@@ -496,7 +484,8 @@ class CarbonLiftViewModel(application: Application) : AndroidViewModel(applicati
                     routineNote = "",
                     workoutNote = prev.workoutNote,
                     showWorkoutNoteField = prev.workoutNote.isNotBlank(),
-                    sets = initialSets
+                    sets = initialSets,
+                    previousSets = prev.sets
                 )
             }
             _activeWorkout.update { it?.copy(exercises = it.exercises + added) }
@@ -521,31 +510,29 @@ class CarbonLiftViewModel(application: Application) : AndroidViewModel(applicati
                 current?.copy(
                     exercises = current.exercises.map { ex ->
                         if (ex.localId == targetLocalId) {
+                            val matchedPrevSets = matchPreviousSetsByType(ex.sets.map { it.setType }, prev.sets)
                             val newSets = ex.sets.mapIndexed { idx, oldSet ->
-                                val prevSet = prev.sets.getOrNull(idx)
-                                oldSet.copy(
-                                    previousText = prevSet?.let {
-                                        UnitFormatter.formatSetSummary(
-                                            replacement.exerciseType, it, prefs.weightUnit, prefs.distanceUnit
-                                        )
-                                    } ?: "-",
-                                    weightInput = prevSet?.weightKg?.let {
-                                        UnitFormatter.formatNumber(UnitFormatter.kgToDisplay(it, prefs.weightUnit))
-                                    } ?: "",
-                                    repsInput = prevSet?.reps?.toString() ?: "",
-                                    durationSecondsInput = prevSet?.durationSeconds,
-                                    distanceInput = prevSet?.distanceKm?.let {
-                                        UnitFormatter.formatNumber(UnitFormatter.kmToDisplay(it, prefs.distanceUnit))
-                                    } ?: "",
+                                val prevSet = matchedPrevSets[idx]
+                                oldSet.withPrefilledInputs(
+                                    weightKg = prevSet?.weightKg,
+                                    reps = prevSet?.reps,
+                                    durationSeconds = prevSet?.durationSeconds,
+                                    distanceKm = prevSet?.distanceKm,
+                                    prefs = prefs
+                                ).copy(
+                                    previousText = formatPreviousText(replacement.exerciseType, prevSet, prefs),
                                     isCompleted = false,
-                                    prBadges = emptyList()
+                                    prBadges = emptyList(),
+                                    prDetails = emptyList(),
+                                    hasCustomInputs = false
                                 )
                             }
                             ex.copy(
                                 exercise = replacement,
                                 workoutNote = prev.workoutNote,
                                 showWorkoutNoteField = prev.workoutNote.isNotBlank(),
-                                sets = newSets
+                                sets = newSets,
+                                previousSets = prev.sets
                             )
                         } else ex
                     }
@@ -595,22 +582,11 @@ class CarbonLiftViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun addSetToActiveExercise(localId: String) {
+        val prefs = preferences.value
         _activeWorkout.update { current ->
             current?.copy(
                 exercises = current.exercises.map { ex ->
-                    if (ex.localId == localId) {
-                        val last = ex.sets.lastOrNull()
-                        val newSet = ActiveSetUiState(
-                            localId = UUID.randomUUID().toString(),
-                            setType = SetType.NORMAL,
-                            previousText = "-",
-                            weightInput = last?.weightInput ?: "",
-                            repsInput = last?.repsInput ?: "",
-                            durationSecondsInput = last?.durationSecondsInput,
-                            distanceInput = last?.distanceInput ?: ""
-                        )
-                        ex.copy(sets = ex.sets + newSet)
-                    } else ex
+                    if (ex.localId == localId) appendSetToActiveExercise(ex, prefs) else ex
                 }
             )
         }
@@ -627,7 +603,7 @@ class CarbonLiftViewModel(application: Application) : AndroidViewModel(applicati
             val targetEx = current.exercises.find { it.localId == exerciseLocalId } ?: return@update current
             val updatedList = current.exercises.map { ex ->
                 if (ex.localId == exerciseLocalId) {
-                    ex.copy(sets = ex.sets.map { s -> if (s.localId == setLocalId) transform(s) else s })
+                    applyTransformToActiveExercise(ex, setLocalId, prefs, transform)
                 } else ex
             }
             current.copy(exercises = recomputeExercisePrsInList(updatedList, targetEx.exercise.id, prefs))
@@ -641,7 +617,7 @@ class CarbonLiftViewModel(application: Application) : AndroidViewModel(applicati
             val targetEx = current.exercises.find { it.localId == exerciseLocalId } ?: return@update current
             val updatedList = current.exercises.map { ex ->
                 if (ex.localId == exerciseLocalId) {
-                    ex.copy(sets = ex.sets.filterNot { it.localId == setLocalId })
+                    removeSetFromActiveExercise(ex, setLocalId, prefs)
                 } else ex
             }
             current.copy(exercises = recomputeExercisePrsInList(updatedList, targetEx.exercise.id, prefs))

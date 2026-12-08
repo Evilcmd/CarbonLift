@@ -237,15 +237,15 @@ fun RoutineEditorScreen(
                             onUpdateDraft { d ->
                                 d.copy(exercises = d.exercises.map { ex ->
                                     if (ex.localId == exDraft.localId) {
-                                        val last = ex.sets.lastOrNull()
+                                        val lastNormal = ex.sets.lastOrNull { it.setType == SetType.NORMAL }
                                         ex.copy(
                                             sets = ex.sets + RoutineSetDraft(
                                                 setType = SetType.NORMAL,
-                                                weightInput = last?.weightInput ?: "",
-                                                repsInput = last?.repsInput ?: "",
-                                                repRangeEndInput = last?.repRangeEndInput ?: "",
-                                                durationSecondsInput = last?.durationSecondsInput,
-                                                distanceInput = last?.distanceInput ?: ""
+                                                weightInput = lastNormal?.weightInput ?: "",
+                                                repsInput = lastNormal?.repsInput ?: "",
+                                                repRangeEndInput = lastNormal?.repRangeEndInput ?: "",
+                                                durationSecondsInput = lastNormal?.durationSecondsInput,
+                                                distanceInput = lastNormal?.distanceInput ?: ""
                                             )
                                         )
                                     } else ex
