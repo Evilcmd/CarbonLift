@@ -13,8 +13,10 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -93,6 +95,7 @@ import com.carbonlift.app.data.model.SetType
 import com.carbonlift.app.data.model.UnitFormatter
 import com.carbonlift.app.data.model.WeightUnit
 import com.carbonlift.app.ui.theme.LocalCarbonLiftColors
+import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -181,6 +184,22 @@ fun ExerciseAvatar(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ClearFocusWhenKeyboardDismissed() {
+    val isImeVisible = WindowInsets.isImeVisible
+    val focusManager = LocalFocusManager.current
+    var wasImeVisible by remember { mutableStateOf(false) }
+
+    LaunchedEffect(isImeVisible) {
+        if (wasImeVisible && !isImeVisible) {
+            delay(80)
+            focusManager.clearFocus(force = true)
+        }
+        wasImeVisible = isImeVisible
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CarbonLiftModalSheet(
@@ -198,6 +217,7 @@ fun CarbonLiftModalSheet(
         contentColor = colors.textPrimary,
         shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
     ) {
+        ClearFocusWhenKeyboardDismissed()
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -844,6 +864,7 @@ fun CompactNumericCell(
     modifier: Modifier = Modifier
 ) {
     val colors = LocalCarbonLiftColors.current
+    val focusManager = LocalFocusManager.current
     Box(
         modifier = modifier
             .height(34.dp)
@@ -856,7 +877,13 @@ fun CompactNumericCell(
             value = value,
             onValueChange = onValueChange,
             singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+            keyboardOptions = KeyboardOptions(
+                keyboardType = keyboardType,
+                imeAction = ImeAction.Done
+            ),
+            keyboardActions = KeyboardActions(
+                onDone = { focusManager.clearFocus(force = true) }
+            ),
             textStyle = TextStyle(
                 color = colors.textPrimary,
                 fontSize = 14.sp,

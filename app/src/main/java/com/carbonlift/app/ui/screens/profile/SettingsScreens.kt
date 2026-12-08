@@ -68,6 +68,7 @@ import com.carbonlift.app.data.model.UserPreferences
 import com.carbonlift.app.data.model.WeightUnit
 import com.carbonlift.app.ui.components.RestTimerPickerSheet
 import com.carbonlift.app.ui.theme.LocalCarbonLiftColors
+import com.carbonlift.app.ui.util.SoundFeedbackHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -370,7 +371,11 @@ fun SoundsSettingsScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable { onSetTimerSound(s); pickerMode = null }
+                                    .clickable {
+                                        onSetTimerSound(s)
+                                        SoundFeedbackHelper.previewTimerSound(s, preferences.timerVolume)
+                                        pickerMode = null
+                                    }
                                     .padding(vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -390,9 +395,20 @@ fun SoundsSettingsScreen(
                                     .fillMaxWidth()
                                     .clickable {
                                         when (mode) {
-                                            "timerVol" -> onSetTimerVolume(v)
-                                            "checkVol" -> onSetCheckSetVolume(v)
-                                            else -> onSetLivePrVolume(v)
+                                            "timerVol" -> {
+                                                onSetTimerVolume(v)
+                                                if (v != SoundVolume.OFF) {
+                                                    SoundFeedbackHelper.previewTimerSound(preferences.timerSound, v)
+                                                }
+                                            }
+                                            "checkVol" -> {
+                                                onSetCheckSetVolume(v)
+                                                SoundFeedbackHelper.previewSetChecked(v)
+                                            }
+                                            else -> {
+                                                onSetLivePrVolume(v)
+                                                SoundFeedbackHelper.previewLivePr(v)
+                                            }
                                         }
                                         pickerMode = null
                                     }

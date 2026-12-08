@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 108 108">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="108" y2="108" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#090C12"/>
+      <stop offset="0.55" stop-color="#121824"/>
+      <stop offset="1" stop-color="#0D131D"/>
+    </linearGradient>
+    <linearGradient id="cArc" x1="40" y1="36" x2="68" y2="72" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#4DA8FF"/>
+      <stop offset="1" stop-color="#1E88E5"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="54" cy="54" r="36" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#1E88E5" stop-opacity="0.2"/>
+      <stop offset="1" stop-color="#1E88E5" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- Background -->
+  <rect width="108" height="108" fill="url(#bgGrad)"/>
+
+  <!-- Carbon diagonal grid lines -->
+  <path d="M-10,30 L30,-10 M-10,60 L60,-10 M-10,90 L90,-10 M0,110 L110,0 M30,110 L110,30 M60,110 L110,60 M90,110 L110,90"
+        stroke="rgba(255,255,255,0.08)" stroke-width="1.2" fill="none"/>
+
+  <!-- Ambient blue radial glow -->
+  <circle cx="54" cy="54" r="36" fill="url(#glow)"/>
+
+  <!-- Outer carbon hex bezel -->
+  <path d="M54,26 L78.2,40 L78.2,68 L54,82 L29.8,68 L29.8,40 Z"
+        fill="#182130" stroke="#2589F5" stroke-width="2.4"/>
+
+  <!-- Open Carbon 'C' arc -->
+  <path d="M67.5,43.5 L54,35.7 L40.5,43.5 L40.5,64.5 L54,72.3 L67.5,64.5"
+        fill="none" stroke="url(#cArc)" stroke-width="5.2"
+        stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Upward Lift Arrow -->
+  <path d="M54,43 L62.5,52.5 L57.5,52.5 L57.5,63 L50.5,63 L50.5,52.5 L45.5,52.5 Z"
+        fill="#F3F4F6"/>
+
+  <!-- Barbell side plate accent -->
+  <rect x="68" y="49.5" width="4" height="9" fill="#2589F5"/>
+</svg>

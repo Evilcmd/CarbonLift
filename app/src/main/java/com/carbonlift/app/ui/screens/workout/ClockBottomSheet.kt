@@ -44,6 +44,46 @@ import com.carbonlift.app.ui.theme.LocalCarbonLiftColors
 
 private enum class ClockTab { TIMER, STOPWATCH }
 
+internal enum class RestTimerPhase {
+    IDLE,
+    RUNNING,
+    PAUSED
+}
+
+internal data class RestTimerUiModel(
+    val phase: RestTimerPhase,
+    val displaySeconds: Int,
+    val sweepAngle: Float
+)
+
+internal fun computeRestTimerUiModel(
+    targetSeconds: Int,
+    remainingSeconds: Int,
+    isTimerRunning: Boolean
+): RestTimerUiModel {
+    val safeTarget = targetSeconds.coerceAtLeast(1)
+    val clampedRemaining = remainingSeconds.coerceIn(0, safeTarget)
+    val phase = when {
+        isTimerRunning -> RestTimerPhase.RUNNING
+        clampedRemaining in 1 until safeTarget -> RestTimerPhase.PAUSED
+        else -> RestTimerPhase.IDLE
+    }
+    val displaySeconds = when (phase) {
+        RestTimerPhase.RUNNING, RestTimerPhase.PAUSED -> remainingSeconds.coerceAtLeast(0)
+        RestTimerPhase.IDLE -> targetSeconds.coerceAtLeast(0)
+    }
+    val sweepAngle = when (phase) {
+        RestTimerPhase.IDLE -> 360f
+        RestTimerPhase.RUNNING, RestTimerPhase.PAUSED ->
+            360f * (remainingSeconds.toFloat() / safeTarget.toFloat()).coerceIn(0f, 1f)
+    }
+    return RestTimerUiModel(
+        phase = phase,
+        displaySeconds = displaySeconds,
+        sweepAngle = sweepAngle
+    )
+}
+
 /**
  * Clock Bottom Sheet matching Pages 38-39:
  * - Segmented Timer (Alarm countdown) / Stopwatch
@@ -119,15 +159,18 @@ fun ClockBottomSheet(
             Spacer(Modifier.height(26.dp))
 
             if (activeTab == ClockTab.TIMER) {
-                val displaySec = if (isTimerRunning) remainingSeconds else targetSeconds
-                val sweep = if (targetSeconds > 0) {
-                    360f * (remainingSeconds.toFloat() / targetSeconds.toFloat()).coerceIn(0f, 1f)
-                } else 360f
+                val timerUi = computeRestTimerUiModel(
+                    targetSeconds = targetSeconds,
+                    remainingSeconds = remainingSeconds,
+                    isTimerRunning = isTimerRunning
+                )
 
                 Box(
                     modifier = Modifier
                         .size(210.dp)
-                        .clickable { if (!isTimerRunning) showCustomPicker = true },
+                        .clickable(enabled = timerUi.phase != RestTimerPhase.RUNNING) {
+                            showCustomPicker = true
+                        },
                     contentAlignment = Alignment.Center
                 ) {
                     Canvas(modifier = Modifier.size(210.dp)) {
@@ -141,13 +184,13 @@ fun ClockBottomSheet(
                         drawArc(
                             color = colors.primaryBlue,
                             startAngle = -90f,
-                            sweepAngle = if (isTimerRunning) sweep else 360f,
+                            sweepAngle = timerUi.sweepAngle,
                             useCenter = false,
                             style = Stroke(width = 6.dp.toPx(), cap = StrokeCap.Round)
                         )
                     }
                     Text(
-                        text = UnitFormatter.formatClockMmSs(displaySec),
+                        text = UnitFormatter.formatClockMmSs(timerUi.displaySeconds),
                         color = colors.textPrimary,
                         fontSize = 44.sp,
                         fontWeight = FontWeight.Normal
@@ -163,31 +206,67 @@ fun ClockBottomSheet(
                     TextButton(onClick = { onAdjustTimer(-15) }) {
                         Text("-15s", color = colors.primaryBlue, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                     }
-                    if (!isTimerRunning && remainingSeconds != targetSeconds) {
-                        TextButton(onClick = onResetTimer) {
-                            Text("Reset", color = colors.textSecondary, fontSize = 14.sp)
-                        }
-                    }
                     TextButton(onClick = { onAdjustTimer(15) }) {
                         Text("+15s", color = colors.primaryBlue, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
 
                 Spacer(Modifier.height(10.dp))
-                Button(
-                    onClick = onStartOrToggleTimer,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp),
-                    shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.primaryBlue)
-                ) {
-                    Text(
-                        text = if (isTimerRunning) "Pause" else "Start",
-                        color = Color.White,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                when (timerUi.phase) {
+                    RestTimerPhase.PAUSED -> {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Button(
+                                onClick = onResetTimer,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp),
+                                shape = RoundedCornerShape(10.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = colors.surfaceElevated)
+                            ) {
+                                Text(
+                                    text = "Reset",
+                                    color = colors.textPrimary,
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                            Button(
+                                onClick = onStartOrToggleTimer,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp),
+                                shape = RoundedCornerShape(10.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = colors.primaryBlue)
+                            ) {
+                                Text(
+                                    text = "Resume",
+                                    color = Color.White,
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
+                    RestTimerPhase.RUNNING, RestTimerPhase.IDLE -> {
+                        Button(
+                            onClick = onStartOrToggleTimer,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp),
+                            shape = RoundedCornerShape(10.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = colors.primaryBlue)
+                        ) {
+                            Text(
+                                text = if (timerUi.phase == RestTimerPhase.RUNNING) "Pause" else "Start",
+                                color = Color.White,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
                 }
             } else {
                 Spacer(Modifier.height(34.dp))

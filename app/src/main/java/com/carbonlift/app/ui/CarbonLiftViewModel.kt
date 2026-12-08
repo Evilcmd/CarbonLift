@@ -765,7 +765,9 @@ class CarbonLiftViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun adjustRestTimer(deltaSeconds: Int) {
-        if (_isRestTimerRunning.value) {
+        val isPausedMidCountdown = !_isRestTimerRunning.value &&
+            _restTimerRemainingSeconds.value in 1 until _restTimerTargetSeconds.value
+        if (_isRestTimerRunning.value || isPausedMidCountdown) {
             val updated = (_restTimerRemainingSeconds.value + deltaSeconds).coerceAtLeast(5)
             _restTimerRemainingSeconds.value = updated
             if (updated > _restTimerTargetSeconds.value) {

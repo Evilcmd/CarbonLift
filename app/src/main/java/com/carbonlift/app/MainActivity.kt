@@ -64,6 +64,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.carbonlift.app.data.model.UnitFormatter
 import com.carbonlift.app.ui.CarbonLiftViewModel
+import com.carbonlift.app.ui.components.ClearFocusWhenKeyboardDismissed
 import com.carbonlift.app.ui.screens.exercise.CreateExerciseScreen
 import com.carbonlift.app.ui.screens.exercise.ExerciseBrowserMode
 import com.carbonlift.app.ui.screens.exercise.ExerciseBrowserScreen
@@ -117,6 +118,7 @@ class MainActivity : ComponentActivity() {
 
             val activePrefs = loadedPrefs
             CarbonLiftTheme(appTheme = activePrefs?.appTheme ?: com.carbonlift.app.data.model.AppTheme.DARK) {
+                ClearFocusWhenKeyboardDismissed()
                 when {
                     activePrefs == null -> {
                         Box(
